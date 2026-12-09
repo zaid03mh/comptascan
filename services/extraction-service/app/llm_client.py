@@ -1,0 +1,129 @@
+"""LLM client for invoice extraction via Ollama with heuristic fallback."""
+
+from __future__ import annotations
+
+import json
+import re
+
+import httpx
+from app.config import settings
+from app.prompts import SYSTEM_PROMPT, build_user_prompt
+from app.schemas import ExtractedInvoiceData, ExtractedLineItem
+from app.validators import validate_and_enrich_extraction
+from shared.logging import get_logger
+
+logger = get_logger(__name__)
+
+
+class LLMExtractor:
+    def __init__(self) -> None:
+        self.base_url = settings.OLLAMA_BASE_URL.rstrip("/")
+        self.model = settings.OLLAMA_MODEL
+
+    async def extract_from_text(
+        self,
+        raw_text: str,
+        ocr_confidence: float = 0.85,
+    ) -> ExtractedInvoiceData:
+        """Appelle Ollama pour extraire les données de facturation ou utilise le parseur de repli."""
+        try:
+            extracted = await self._call_ollama(raw_text)
+            logger.info("ollama_extraction_success", fournisseur=extracted.fournisseur)
+            return validate_and_enrich_extraction(extracted, ocr_confidence)
+        except Exception as exc:
+            logger.warning(
+                "ollama_unavailable_using_heuristic_fallback",
+                error=str(exc),
+            )
+            extracted = self._heuristic_fallback(raw_text)
+            return validate_and_enrich_extraction(extracted, ocr_confidence)
+
+    async def _call_ollama(self, raw_text: str) -> ExtractedInvoiceData:
+        url = f"{self.base_url}/api/chat"
+        payload = {
+            "model": self.model,
+            "format": "json",
+            "stream": False,
+            "messages": [
+                {"role": "system", "content": SYSTEM_PROMPT},
+                {"role": "user", "content": build_user_prompt(raw_text)},
+            ],
+            "options": {"temperature": 0.1},
+        }
+
+        async with httpx.AsyncClient(timeout=settings.LLM_TIMEOUT_SECONDS) as client:
+            resp = await client.post(url, json=payload)
+            resp.raise_for_status()
+            data = resp.json()
+            content = data.get("message", {}).get("content", "{}")
+            parsed_json = json.loads(content)
+            return ExtractedInvoiceData.model_validate(parsed_json)
+
+    def _heuristic_fallback(self, text: str) -> ExtractedInvoiceData:
+        """Parseur heuristique regex robuste de repli lorsque le serveur Ollama est inaccessible."""
+        lines = [line.strip() for line in text.split("\n") if line.strip()]
+
+        fournisseur = lines[0] if lines else "Fournisseur Inconnu"
+        numero = None
+        date_facture = None
+        montant_ht = None
+        montant_tva = None
+        montant_ttc = None
+
+        # Regex pour numéro de facture
+        num_match = re.search(r"(?:FACTURE\s*(?:N[°oO]|NUM[EÉ]RO)?|FAC|INV|N[°oO])\s*[:#\-]?\s*([A-Za-z0-9][A-Za-z0-9\-_/]+)", text, re.I)
+        if num_match:
+            numero = num_match.group(1).strip()
+
+        # Regex pour date (JJ/MM/AAAA ou AAAA-MM-JJ)
+        date_match = re.search(r"(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})", text)
+        if date_match:
+            d, m, y = date_match.groups()
+            date_facture = f"{y}-{m.zfill(2)}-{d.zfill(2)}"
+        else:
+            iso_match = re.search(r"(\d{4})-(\d{2})-(\d{2})", text)
+            if iso_match:
+                date_facture = iso_match.group(0)
+
+        # Regex pour montants
+        ttc_match = re.search(r"(?:TOTAL\s*TTC|TTC|TOTAL\s*À\s*PAYER|NET\s*À\s*PAYER)\s*[:=]?\s*(\d+[.,]\d{2})", text, re.I)
+        if ttc_match:
+            montant_ttc = float(ttc_match.group(1).replace(",", "."))
+
+        ht_match = re.search(r"(?:TOTAL\s*HT|HT|SOUS-TOTAL)\s*[:=]?\s*(\d+[.,]\d{2})", text, re.I)
+        if ht_match:
+            montant_ht = float(ht_match.group(1).replace(",", "."))
+
+        tva_match = re.search(r"(?:TVA|MONTANT\s*TVA)\s*(?:\d+%)?\s*[:=]?\s*(\d+[.,]\d{2})", text, re.I)
+        if tva_match:
+            montant_tva = float(tva_match.group(1).replace(",", "."))
+
+        # Reconstitution mathématique si nécessaire
+        if montant_ttc and montant_ht and not montant_tva:
+            montant_tva = round(montant_ttc - montant_ht, 2)
+        elif montant_ttc and not montant_ht:
+            montant_ht = round(montant_ttc / 1.20, 2)
+            montant_tva = round(montant_ttc - montant_ht, 2)
+
+        lignes = []
+        if montant_ht and montant_ttc:
+            lignes.append(
+                ExtractedLineItem(
+                    description=lines[1] if len(lines) > 1 else "Prestation / Marchandise",
+                    quantite=1.0,
+                    prix_unitaire_ht=montant_ht,
+                    taux_tva=20.0,
+                    montant_ttc=montant_ttc,
+                )
+            )
+
+        return ExtractedInvoiceData(
+            fournisseur=fournisseur,
+            numero=numero,
+            date_facture=date_facture,
+            montant_ht=montant_ht,
+            montant_tva=montant_tva,
+            montant_ttc=montant_ttc,
+            devise="EUR",
+            lignes=lignes,
+        )

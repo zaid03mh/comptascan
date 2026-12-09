@@ -1,0 +1,248 @@
+/* ComptaScan - Système de design (maquette Stitch : bleu profond #1E40AF, fond #F8FAFC, Inter)
+   Toutes les couleurs, rayons et espacements sont définis ici : aucun hexadécimal
+   en dur dans les composants. */
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+:root {
+  /* Marque */
+  --color-primary: #1E40AF;
+  --color-primary-hover: #1E3A8A;
+  --color-primary-soft: #EFF6FF;
+  --color-on-primary: #FFFFFF;
+
+  /* Surfaces et texte */
+  --color-bg: #F8FAFC;
+  --color-surface: #FFFFFF;
+  --color-surface-muted: #F3F4F6;
+  --color-text: #111827;
+  --color-text-muted: #6B7280;
+  --color-border: #E5E7EB;
+  --color-border-strong: #D1D5DB;
+
+  /* Statuts : validée / à valider / rejetée / en cours */
+  --color-success: #16A34A;
+  --color-success-text: #15803D;
+  --color-success-soft: #F0FDF4;
+  --color-success-border: #BBF7D0;
+  --color-warning: #D97706;
+  --color-warning-text: #B45309;
+  --color-warning-soft: #FFFBEB;
+  --color-warning-border: #FDE68A;
+  --color-danger: #DC2626;
+  --color-danger-text: #B91C1C;
+  --color-danger-soft: #FEF2F2;
+  --color-danger-border: #FECACA;
+  --color-neutral: #6B7280;
+  --color-neutral-soft: #F3F4F6;
+  --color-info: #1E40AF;
+  --color-info-soft: #EFF6FF;
+
+  /* Grille de 8 px */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+
+  /* Rayons (12 px par défaut) */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-pill: 999px;
+
+  --shadow-sm: 0 1px 2px 0 rgb(17 24 39 / 0.05);
+  --shadow-md: 0 4px 12px -2px rgb(17 24 39 / 0.08);
+  --shadow-lg: 0 12px 24px -6px rgb(17 24 39 / 0.12);
+  /* Visionneuse de justificatifs (fond sombre pour faire ressortir le document) */
+  --color-viewer-bg: #111827;
+  --color-viewer-toolbar: #1F2937;
+  --color-viewer-control: #374151;
+  --color-viewer-text: #E5E7EB;
+
+  --focus-ring: 0 0 0 3px rgb(30 64 175 / 0.25);
+
+  /* Alias historiques utilisés par les composants */
+  --primary-color: var(--color-primary);
+  --primary-hover: var(--color-primary-hover);
+  --primary-light: var(--color-primary-soft);
+  --secondary-color: var(--color-text);
+  --accent-color: var(--color-primary);
+  --surface-bg: var(--color-bg);
+  --card-bg: var(--color-surface);
+  --text-main: var(--color-text);
+  --text-muted: var(--color-text-muted);
+  --border-color: var(--color-border);
+  --success-color: var(--color-success);
+  --success-bg: var(--color-success-soft);
+  --warning-color: var(--color-warning);
+  --warning-bg: var(--color-warning-soft);
+  --danger-color: var(--color-danger);
+  --danger-bg: var(--color-danger-soft);
+}
+
+html, body {
+  height: 100%;
+  margin: 0;
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.5;
+  background-color: var(--color-bg);
+  color: var(--color-text);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Chiffres alignés dans les tableaux et montants */
+table, .kpi-value, .font-bold, .font-semibold {
+  font-variant-numeric: tabular-nums;
+}
+
+:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+  border-radius: var(--radius-sm);
+}
+
+/* Material Icons Outlined */
+.material-icons-outlined {
+  font-size: 20px;
+  vertical-align: middle;
+}
+
+/* Boutons */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: 40px;
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-sm);
+  font-family: inherit;
+  font-weight: 600;
+  font-size: 14px;
+  cursor: pointer;
+  border: 1px solid transparent;
+  text-decoration: none;
+  transition: background-color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+
+  &.btn-sm {
+    min-height: 32px;
+    padding: 0 var(--space-3);
+    font-size: 13px;
+  }
+
+  &.btn-primary {
+    background-color: var(--color-primary);
+    color: var(--color-on-primary);
+    &:hover { background-color: var(--color-primary-hover); }
+  }
+
+  &.btn-secondary {
+    background-color: var(--color-surface);
+    border-color: var(--color-border-strong);
+    color: var(--color-text);
+    &:hover { background-color: var(--color-surface-muted); }
+  }
+
+  &.btn-danger {
+    background-color: var(--color-danger);
+    color: var(--color-on-primary);
+    &:hover { opacity: 0.9; }
+  }
+
+  &.btn-success {
+    background-color: var(--color-success);
+    color: var(--color-on-primary);
+    &:hover { opacity: 0.9; }
+  }
+
+  &.btn-warning {
+    background-color: var(--color-warning-soft);
+    border-color: var(--color-warning-border);
+    color: var(--color-warning-text);
+    &:hover { background-color: var(--color-warning-border); }
+  }
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+}
+
+.card {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  padding: var(--space-5);
+  box-shadow: var(--shadow-sm);
+}
+
+/* Tableaux */
+.table-responsive {
+  width: 100%;
+  overflow-x: auto;
+}
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+
+  th {
+    text-align: left;
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--color-text-muted);
+    padding: var(--space-3) var(--space-4);
+    border-bottom: 1px solid var(--color-border);
+    white-space: nowrap;
+  }
+
+  td {
+    padding: var(--space-3) var(--space-4);
+    border-bottom: 1px solid var(--color-border);
+    vertical-align: middle;
+  }
+
+  tbody tr:hover {
+    background-color: var(--color-bg);
+  }
+}
+
+/* Champs de formulaire */
+.form-control, .select-control, .date-control {
+  font-family: inherit;
+  color: var(--color-text);
+  background-color: var(--color-surface);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.form-control:focus, .select-control:focus, .date-control:focus {
+  outline: none;
+  border-color: var(--color-primary);
+  box-shadow: var(--focus-ring);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
+
+/* Barres de défilement */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--color-border-strong);
+  border-radius: 3px;
+}

@@ -1,0 +1,20 @@
+FROM python:3.12-slim
+
+WORKDIR /app
+
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PIP_TRUSTED_HOST="pypi.org files.pythonhosted.org"
+
+COPY services/shared /app/services/shared
+RUN pip install -e /app/services/shared
+
+COPY services/auth-service /app/services/auth-service
+WORKDIR /app/services/auth-service
+RUN pip install -e .
+
+EXPOSE 8001
+
+CMD ["sh", "-c", "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8001"]
+

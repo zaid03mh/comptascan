@@ -1,0 +1,264 @@
+networks:
+  comptascan:
+    driver: bridge
+
+volumes:
+  postgres-data:
+  rabbitmq-data:
+  minio-data:
+  redis-data:
+
+services:
+  # ── PostgreSQL ───────────────────────────────────
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-comptascan}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-changeme}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./postgres/init-databases.sql:/docker-entrypoint-initdb.d/01-init-databases.sql:ro
+    ports:
+      - "5432:5432"
+    networks:
+      - comptascan
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-comptascan}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ── RabbitMQ ─────────────────────────────────────
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-guest}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-guest}
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    networks:
+      - comptascan
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+
+  # ── MinIO (stockage S3) ──────────────────────────
+  minio:
+    image: minio/minio:latest
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ACCESS_KEY:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY:-minioadmin}
+    volumes:
+      - minio-data:/data
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    networks:
+      - comptascan
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+
+  # ── Redis ────────────────────────────────────────
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    volumes:
+      - redis-data:/data
+    ports:
+      - "6379:6379"
+    networks:
+      - comptascan
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ── Traefik (reverse proxy) ──────────────────────
+  traefik:
+    image: traefik:v3.1
+    restart: unless-stopped
+    volumes:
+      - ./traefik/traefik.yml:/etc/traefik/traefik.yml:ro
+      - ./traefik/dynamic:/etc/traefik/dynamic:ro
+    ports:
+      - "80:80"
+      - "8080:8080"   # dashboard
+    networks:
+      - comptascan
+    labels:
+      - "traefik.enable=true"
+
+  # ── auth-service ─────────────────────────────────
+  auth-service:
+    build:
+      context: ..
+      dockerfile: services/auth-service/Dockerfile
+    restart: unless-stopped
+    env_file: ../.env
+    environment:
+      JWT_PRIVATE_KEY_PATH: /app/infra/keys/private.pem
+      JWT_PUBLIC_KEY_PATH: /app/infra/keys/public.pem
+    ports:
+      - "8001:8001"
+    volumes:
+      - ./keys:/app/infra/keys:ro
+    networks:
+      - comptascan
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.auth.rule=PathPrefix(`/api/auth`)"
+      - "traefik.http.routers.auth.entrypoints=web"
+      - "traefik.http.services.auth.loadbalancer.server.port=8001"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  # ── cabinet-service ──────────────────────────────
+  cabinet-service:
+    build:
+      context: ..
+      dockerfile: services/cabinet-service/Dockerfile
+    restart: unless-stopped
+    env_file: ../.env
+    environment:
+      JWT_PUBLIC_KEY_PATH: /app/infra/keys/public.pem
+    ports:
+      - "8002:8002"
+    volumes:
+      - ./keys:/app/infra/keys:ro
+    networks:
+      - comptascan
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.cabinet.rule=PathPrefix(`/api/cabinets`) || PathPrefix(`/api/clients`) || PathPrefix(`/api/comptables`)"
+      - "traefik.http.routers.cabinet.entrypoints=web"
+      - "traefik.http.services.cabinet.loadbalancer.server.port=8002"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  # ── invoice-service ──────────────────────────────
+  invoice-service:
+    build:
+      context: ..
+      dockerfile: services/invoice-service/Dockerfile
+    restart: unless-stopped
+    env_file: ../.env
+    ports:
+      - "8003:8003"
+    volumes:
+      - ./keys:/app/infra/keys:ro
+    networks:
+      - comptascan
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.invoice.rule=PathPrefix(`/api/factures`)"
+      - "traefik.http.routers.invoice.entrypoints=web"
+      - "traefik.http.services.invoice.loadbalancer.server.port=8003"
+    environment:
+      JWT_PUBLIC_KEY_PATH: /app/infra/keys/public.pem
+      STORAGE_BACKEND: minio
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+
+  # ── notification-service ─────────────────────────
+  notification-service:
+    build:
+      context: ..
+      dockerfile: services/notification-service/Dockerfile
+    restart: unless-stopped
+    env_file: ../.env
+    environment:
+      JWT_PUBLIC_KEY_PATH: /app/infra/keys/public.pem
+    ports:
+      - "8006:8006"
+    volumes:
+      - ./keys:/app/infra/keys:ro
+    networks:
+      - comptascan
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.notification.rule=PathPrefix(`/api/notifications`) || PathPrefix(`/ws`)"
+      - "traefik.http.routers.notification.entrypoints=web"
+      - "traefik.http.services.notification.loadbalancer.server.port=8006"
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  # ── ocr-service ──────────────────────────────────
+  ocr-service:
+    build:
+      context: ..
+      dockerfile: services/ocr-service/Dockerfile
+    restart: unless-stopped
+    env_file: ../.env
+    environment:
+      STORAGE_BACKEND: minio
+    networks:
+      - comptascan
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+
+  # ── extraction-service ───────────────────────────
+  extraction-service:
+    build:
+      context: ..
+      dockerfile: services/extraction-service/Dockerfile
+    restart: unless-stopped
+    env_file: ../.env
+    environment:
+      OLLAMA_BASE_URL: http://host.docker.internal:11434
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks:
+      - comptascan
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+
+  # ── web (Angular 18 Frontend) ───────────────────
+  web:
+    build:
+      context: ../web
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      - "4200:80"
+    networks:
+      - comptascan
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.web.rule=PathPrefix(`/`)"
+      - "traefik.http.routers.web.priority=1"
+      - "traefik.http.routers.web.entrypoints=web"
+      - "traefik.http.services.web.loadbalancer.server.port=80"
+

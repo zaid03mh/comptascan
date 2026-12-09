@@ -1,0 +1,45 @@
+# ── Python ─────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+.venv/
+venv/
+*.egg
+
+# ── Environment ────────────────────────────────────
+.env
+.env.local
+
+# ── Keys (never commit) ───────────────────────────
+infra/keys/*.pem
+
+# ── IDE ────────────────────────────────────────────
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# ── Docker ─────────────────────────────────────────
+docker-compose.override.yml
+postgres-data/
+minio-data/
+rabbitmq-data/
+redis-data/
+
+# ── Node / Angular ────────────────────────────────
+node_modules/
+web/dist/
+web/.angular/
+
+# ── Flutter ────────────────────────────────────────
+mobile/.dart_tool/
+mobile/build/
+mobile/.packages
+mobile/.flutter-plugins
+mobile/.flutter-plugins-dependencies
+
+# ── OS ─────────────────────────────────────────────
+.DS_Store
+Thumbs.db

@@ -1,0 +1,267 @@
+"""Facture business logic service."""
+
+from __future__ import annotations
+
+import uuid
+from datetime import date, datetime, timezone
+from typing import Sequence
+
+from app.events.publisher import publish_invoice_uploaded
+from app.models.audit_log import AuditLog
+from app.models.facture import Facture, StatutFacture
+from app.repositories.facture_repository import FactureRepository
+from app.schemas.facture import (
+    FactureCorrectionRequest,
+    FactureRead,
+    FactureUploadResponse,
+    FactureValidationRequest,
+)
+from app.services.export_service import ExportService
+from app.services.storage_service import StorageService
+from fastapi import HTTPException, UploadFile, status
+from shared.logging import get_logger
+
+logger = get_logger(__name__)
+
+
+class FactureService:
+    def __init__(
+        self,
+        facture_repo: FactureRepository,
+        storage_service: StorageService,
+    ) -> None:
+        self.facture_repo = facture_repo
+        self.storage = storage_service
+
+    async def ensure_client_can_upload(self, client_id: uuid.UUID) -> None:
+        """Refuse l'envoi si l'accès du client a été suspendu ou révoqué par le cabinet."""
+        access = await self.facture_repo.get_client_access(client_id)
+        if access is not None and access.statut != "ACTIF":
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Accès suspendu : contactez votre cabinet comptable pour envoyer de nouvelles pièces.",
+            )
+
+    async def upload_facture(
+        self,
+        file: UploadFile,
+        cabinet_id: uuid.UUID,
+        client_id: uuid.UUID,
+        user_id: uuid.UUID,
+    ) -> FactureUploadResponse:
+        await self.ensure_client_can_upload(client_id)
+        content = await file.read()
+        if not content:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Le fichier est vide",
+            )
+
+        facture_id = uuid.uuid4()
+        storage_path = self.storage.build_object_key(
+            cabinet_id=cabinet_id,
+            client_id=client_id,
+            facture_id=facture_id,
+            filename=file.filename or "facture.jpg",
+        )
+
+        await self.storage.upload_file(
+            storage_path=storage_path,
+            content=content,
+            mime_type=file.content_type or "image/jpeg",
+        )
+
+        facture = Facture(
+            id=facture_id,
+            cabinet_id=cabinet_id,
+            client_id=client_id,
+            statut=StatutFacture.RECUE,
+            storage_path=storage_path,
+            filename=file.filename or "facture.jpg",
+            mime_type=file.content_type or "image/jpeg",
+        )
+        saved = await self.facture_repo.create(facture)
+
+        # Audit log
+        await self.facture_repo.add_audit_log(
+            AuditLog(
+                cabinet_id=cabinet_id,
+                facture_id=facture_id,
+                user_id=user_id,
+                action="UPLOAD",
+                details=f"Fichier téléversé : {file.filename}",
+            )
+        )
+
+        # Publish event
+        await publish_invoice_uploaded(
+            invoice_id=facture_id,
+            cabinet_id=cabinet_id,
+            client_id=client_id,
+            storage_path=storage_path,
+        )
+
+        logger.info(
+            "facture_uploaded",
+            facture_id=str(facture_id),
+            cabinet_id=str(cabinet_id),
+            client_id=str(client_id),
+        )
+
+        return FactureUploadResponse.model_validate(saved)
+
+    async def get_facture(
+        self,
+        facture_id: uuid.UUID,
+        cabinet_id: uuid.UUID,
+        client_id: uuid.UUID | None = None,
+    ) -> FactureRead:
+        facture = await self.facture_repo.get_by_id_and_cabinet(facture_id, cabinet_id)
+        if not facture:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Facture introuvable",
+            )
+
+        # Si le demandeur est un client, il ne peut voir que ses propres factures
+        if client_id is not None and facture.client_id != client_id:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Facture introuvable pour ce client",
+            )
+
+        signed_url = await self.storage.get_presigned_url(facture.id)
+
+        data = FactureRead.model_validate(facture)
+        data.image_url = signed_url
+        return data
+
+    async def list_factures(
+        self,
+        cabinet_id: uuid.UUID,
+        client_id: uuid.UUID | None = None,
+        statut: StatutFacture | None = None,
+        start_date: date | None = None,
+        end_date: date | None = None,
+        search: str | None = None,
+    ) -> Sequence[Facture]:
+        return await self.facture_repo.list_factures(
+            cabinet_id=cabinet_id,
+            client_id=client_id,
+            statut=statut,
+            start_date=start_date,
+            end_date=end_date,
+            search=search,
+        )
+
+    async def correct_facture(
+        self,
+        facture_id: uuid.UUID,
+        cabinet_id: uuid.UUID,
+        user_id: uuid.UUID,
+        data: FactureCorrectionRequest,
+    ) -> FactureRead:
+        facture = await self.facture_repo.get_by_id_and_cabinet(facture_id, cabinet_id)
+        if not facture:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Facture introuvable",
+            )
+
+        update_fields = data.model_dump(exclude_unset=True, exclude={"lignes"})
+        for key, value in update_fields.items():
+            setattr(facture, key, value)
+
+        if data.lignes is not None:
+            await self.facture_repo.replace_lignes(
+                facture_id=facture.id,
+                cabinet_id=cabinet_id,
+                lignes_data=[ligne.model_dump() for ligne in data.lignes],
+            )
+
+        await self.facture_repo.update(facture)
+
+        await self.facture_repo.add_audit_log(
+            AuditLog(
+                cabinet_id=cabinet_id,
+                facture_id=facture_id,
+                user_id=user_id,
+                action="MODIFICATION",
+                details="Données de facture modifiées",
+            )
+        )
+
+        return await self.get_facture(facture_id, cabinet_id)
+
+    async def validate_or_reject(
+        self,
+        facture_id: uuid.UUID,
+        cabinet_id: uuid.UUID,
+        user_id: uuid.UUID,
+        data: FactureValidationRequest,
+    ) -> FactureRead:
+        facture = await self.facture_repo.get_by_id_and_cabinet(facture_id, cabinet_id)
+        if not facture:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Facture introuvable",
+            )
+
+        action = data.action.strip().upper()
+        if action == "VALIDER":
+            facture.statut = StatutFacture.VALIDEE
+            facture.validee_par = user_id
+            facture.validee_le = datetime.now(timezone.utc)
+            facture.motif_rejet = None
+            log_action = "VALIDATION"
+            log_details = "Facture validée par le comptable"
+        elif action == "REJETER":
+            facture.statut = StatutFacture.REJETEE
+            facture.motif_rejet = data.motif_rejet
+            facture.validee_par = user_id
+            facture.validee_le = datetime.now(timezone.utc)
+            log_action = "REJET"
+            log_details = f"Facture rejetée : {data.motif_rejet or 'Aucun motif'}"
+        else:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Action inconnue. Valeurs attendues : VALIDER ou REJETER",
+            )
+
+        await self.facture_repo.update(facture)
+
+        await self.facture_repo.add_audit_log(
+            AuditLog(
+                cabinet_id=cabinet_id,
+                facture_id=facture_id,
+                user_id=user_id,
+                action=log_action,
+                details=log_details,
+            )
+        )
+
+        logger.info(
+            "facture_status_updated",
+            facture_id=str(facture_id),
+            action=action,
+            statut=facture.statut,
+        )
+
+        return await self.get_facture(facture_id, cabinet_id)
+
+    async def export(
+        self,
+        cabinet_id: uuid.UUID,
+        format_type: str = "csv",
+        client_id: uuid.UUID | None = None,
+        statut: StatutFacture | None = None,
+    ) -> tuple[str, str]:
+        factures = await self.facture_repo.list_factures(
+            cabinet_id=cabinet_id,
+            client_id=client_id,
+            statut=statut,
+        )
+        if format_type.lower() == "json":
+            return ExportService.export_json(factures), "application/json"
+        return ExportService.export_csv(factures), "text/csv"
+
