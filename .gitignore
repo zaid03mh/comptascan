@@ -14,12 +14,21 @@ venv/
 # ── Keys (never commit) ───────────────────────────
 infra/keys/*.pem
 
+# ── Stockage local des justificatifs (dev / tests) ──
+storage/
+services/*/storage/
+
+# ── Python tooling ──
+.pytest_cache/
+.ruff_cache/
+
 # ── IDE ────────────────────────────────────────────
 .idea/
 .vscode/
 *.swp
 *.swo
 *~
+*.iml
 
 # ── Docker ─────────────────────────────────────────
 docker-compose.override.yml

@@ -103,7 +103,7 @@ def setup_temp_storage():
     temp_dir = tempfile.mkdtemp()
     settings.LOCAL_STORAGE_PATH = temp_dir
     from app.api.deps import _storage_service
-    _storage_service.local_storage_path = Path(temp_dir)
+    _storage_service._storage.local_path = Path(temp_dir)
     yield
     shutil.rmtree(temp_dir, ignore_errors=True)
 

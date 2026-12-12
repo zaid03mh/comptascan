@@ -16,5 +16,10 @@ RUN pip install -e .
 
 EXPOSE 8003
 
+
+# Pas de droits root à l'exécution
+RUN useradd --create-home --uid 10001 app && chown -R app /app
+USER app
+
 CMD ["sh", "-c", "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8003"]
 

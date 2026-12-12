@@ -16,15 +16,35 @@ Monorepo pour l'application de gestion comptable : backend (FastAPI), web (Angul
 
 ```bash
 cp .env.example .env
+# Remplacer chaque valeur « a_remplacer_… » de .env (compose refuse de démarrer sans elles)
+
 # Générer les clés RS256
 mkdir -p infra/keys
 openssl genrsa -out infra/keys/private.pem 2048
 openssl rsa -in infra/keys/private.pem -pubout -out infra/keys/public.pem
 
-# Lancer l'infrastructure
+# Lancer la stack (le fichier .env est à la racine, d'où --env-file)
 cd infra
-docker compose up -d
+docker compose --env-file ../.env up -d --build
+
+# Premier administrateur
+docker compose --env-file ../.env exec auth-service python -m app.cli create-admin
 ```
+
+Tout passe par Traefik sur http://localhost : le front sur `/`, l'API sur `/api/...`, le temps réel sur `/ws`.
+Les ports d'infrastructure (Postgres, RabbitMQ, MinIO, Redis) et des services ne sont ouverts qu'en local (127.0.0.1).
+
+### IA
+- **LLM** : Ollama doit tourner sur la machine hôte (`ollama pull llama3.2`). Variante conteneurisée :
+  `docker compose --env-file ../.env --profile llm up -d` puis `OLLAMA_BASE_URL=http://ollama:11434` dans `.env`.
+  Sans LLM, l'extraction se replie sur des expressions régulières : la facture est marquée
+  « lecture automatique sans IA » et sa confiance plafonnée à 50 %.
+- **OCR** : Tesseract par défaut. `INSTALL_PADDLEOCR=true` dans `.env` construit l'image avec PaddleOCR (plus précis, image bien plus lourde).
+
+### Sécurité
+- `CORS_ORIGINS` liste les origines autorisées à appeler l'API depuis un navigateur.
+- `MAX_UPLOAD_MB` borne la taille d'une pièce ; seuls les JPEG, PNG et WebP sont acceptés (type vérifié sur le contenu).
+- WebSocket : le jeton est envoyé dans le premier message (`{"type":"auth","token":…}`), jamais dans l'URL ; réservé aux collaborateurs du cabinet.
 
 ## Structure
 

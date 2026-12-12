@@ -7,7 +7,7 @@ class Env {
 
   static const String wsUrl = String.fromEnvironment(
     'WS_URL',
-    defaultValue: 'ws://10.0.2.2:8006/ws',
+    defaultValue: 'ws://10.0.2.2/ws',
   );
 
   static const int connectTimeout = 15000; // ms

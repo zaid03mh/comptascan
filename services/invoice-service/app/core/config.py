@@ -71,6 +71,12 @@ class Settings(BaseSettings):
     JWT_PUBLIC_KEY: str | None = None
     JWT_ALGORITHM: str = "RS256"
 
+    # Appels inter-services
+    CABINET_SERVICE_URL: str = "http://localhost:8002"
+
+    # Téléversement : taille maximale d'une pièce (Mo)
+    MAX_UPLOAD_MB: int = 10
+
     # Service info
     SERVICE_NAME: str = "invoice-service"
     ENVIRONMENT: str = "development"

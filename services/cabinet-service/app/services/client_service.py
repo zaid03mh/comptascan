@@ -5,6 +5,7 @@ from __future__ import annotations
 import uuid
 from typing import Sequence
 
+from app.events.publisher import publish_client_status_changed
 from app.models.client import Client, StatutClient
 from app.repositories.client_repository import ClientRepository
 from app.schemas.client import ClientCreate, ClientUpdate
@@ -39,7 +40,16 @@ class ClientService:
             ville=data.ville,
             statut=StatutClient.ACTIF,
         )
-        return await self.client_repo.create(client)
+        created = await self.client_repo.create(client)
+        # Les autres services (invoice-service) tiennent une projection client → cabinet :
+        # elle leur permet de refuser un dépôt pour le client d'un autre cabinet.
+        await publish_client_status_changed(
+            client_id=created.id,
+            cabinet_id=cabinet_id,
+            statut=StatutClient.ACTIF.value,
+            reason="creation",
+        )
+        return created
 
     async def get_client(
         self, client_id: uuid.UUID, cabinet_id: uuid.UUID

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 import uuid
 from datetime import datetime, timezone
 
@@ -30,12 +29,14 @@ class StorageService:
         cabinet_id: uuid.UUID,
         client_id: uuid.UUID,
         facture_id: uuid.UUID,
-        filename: str,
+        extension: str = ".jpg",
     ) -> str:
-        """Construit le chemin conforme : cabinet_id/client_id/AAAA/MM/facture_id.ext"""
+        """Construit le chemin conforme : cabinet_id/client_id/AAAA/MM/facture_id.ext
+
+        L'extension vient du type réellement détecté, jamais du nom envoyé par le client.
+        """
         now = datetime.now(timezone.utc)
-        ext = os.path.splitext(filename)[1].lower() or ".jpg"
-        return f"{cabinet_id}/{client_id}/{now.strftime('%Y')}/{now.strftime('%m')}/{facture_id}{ext}"
+        return f"{cabinet_id}/{client_id}/{now.strftime('%Y')}/{now.strftime('%m')}/{facture_id}{extension}"
 
     async def upload_file(
         self,

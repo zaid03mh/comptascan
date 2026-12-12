@@ -100,6 +100,7 @@ import { ConfirmDialogComponent } from '../../shared/components/confirm-dialog/c
                 <div class="ai-title">
                   <span *ngIf="confidenceScore !== null">Confiance IA : {{ (confidenceScore * 100) | number:'1.0-0' }}%</span>
                   <span *ngIf="confidenceScore === null">Pas encore d'extraction IA</span>
+                  <span *ngIf="heuristicExtraction"> · lecture automatique sans IA, à vérifier champ par champ</span>
                 </div>
                 <div class="ai-desc">
                   {{ isArithmeticValid() ? 'Contrôle arithmétique validé : HT + TVA = TTC.' : 'Écart arithmétique détecté entre HT, TVA et TTC !' }}
@@ -597,6 +598,7 @@ export class FactureValidationComponent implements OnInit, OnDestroy {
   public imageUrl: string | null = null;
   public imageError = false;
   public confidenceScore: number | null = null;
+  public heuristicExtraction = false;
 
   public form: FormGroup = this.fb.group({
     fournisseur: [''],
@@ -663,6 +665,7 @@ export class FactureValidationComponent implements OnInit, OnDestroy {
     this.facture = f;
     const last = f.extractions?.length ? f.extractions[f.extractions.length - 1] : null;
     this.confidenceScore = last ? last.confidence_score : null;
+    this.heuristicExtraction = last?.donnees_extraites?.['methode'] === 'heuristique';
 
     this.form.patchValue({
       fournisseur: f.fournisseur || '',

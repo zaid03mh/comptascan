@@ -66,6 +66,8 @@ class InvoiceExtracted(BaseModel):
     devise: str = "EUR"
     lignes: list[dict] = Field(default_factory=list)
     confidence_score: float = 0.0
+    # "llm" (Ollama) ou "heuristique" (repli regex quand le LLM ne répond pas)
+    methode: str = "llm"
     extracted_at: datetime
 
 

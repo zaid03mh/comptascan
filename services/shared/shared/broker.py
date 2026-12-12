@@ -28,7 +28,7 @@ RABBITMQ_URL = os.getenv(
 async def connect() -> aio_pika.abc.AbstractRobustConnection:
     """Open a robust connection to RabbitMQ."""
     connection = await aio_pika.connect_robust(RABBITMQ_URL)
-    logger.info("rabbitmq_connected", url=RABBITMQ_URL)
+    logger.info("rabbitmq_connected")
     return connection
 
 

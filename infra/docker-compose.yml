@@ -3,6 +3,7 @@ networks:
     driver: bridge
 
 volumes:
+  ollama-data:
   postgres-data:
   rabbitmq-data:
   minio-data:
@@ -15,12 +16,12 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-comptascan}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-changeme}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Définir POSTGRES_PASSWORD dans .env}
     volumes:
       - postgres-data:/var/lib/postgresql/data
       - ./postgres/init-databases.sql:/docker-entrypoint-initdb.d/01-init-databases.sql:ro
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     networks:
       - comptascan
     healthcheck:
@@ -34,13 +35,13 @@ services:
     image: rabbitmq:3.13-management-alpine
     restart: unless-stopped
     environment:
-      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-guest}
-      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-guest}
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:?Définir RABBITMQ_USER dans .env}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?Définir RABBITMQ_PASSWORD dans .env}
     volumes:
       - rabbitmq-data:/var/lib/rabbitmq
     ports:
-      - "5672:5672"
-      - "15672:15672"
+      - "127.0.0.1:5672:5672"
+      - "127.0.0.1:15672:15672"
     networks:
       - comptascan
     healthcheck:
@@ -55,13 +56,13 @@ services:
     restart: unless-stopped
     command: server /data --console-address ":9001"
     environment:
-      MINIO_ROOT_USER: ${MINIO_ACCESS_KEY:-minioadmin}
-      MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY:-minioadmin}
+      MINIO_ROOT_USER: ${MINIO_ACCESS_KEY:?Définir MINIO_ACCESS_KEY dans .env}
+      MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY:?Définir MINIO_SECRET_KEY dans .env}
     volumes:
       - minio-data:/data
     ports:
-      - "9000:9000"
-      - "9001:9001"
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
     networks:
       - comptascan
     healthcheck:
@@ -74,14 +75,17 @@ services:
   redis:
     image: redis:7-alpine
     restart: unless-stopped
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD:?Définir REDIS_PASSWORD dans .env}"]
     volumes:
       - redis-data:/data
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
     networks:
       - comptascan
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" --no-auth-warning ping | grep PONG"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -95,11 +99,8 @@ services:
       - ./traefik/dynamic:/etc/traefik/dynamic:ro
     ports:
       - "80:80"
-      - "8080:8080"   # dashboard
     networks:
       - comptascan
-    labels:
-      - "traefik.enable=true"
 
   # ── auth-service ─────────────────────────────────
   auth-service:
@@ -112,16 +113,11 @@ services:
       JWT_PRIVATE_KEY_PATH: /app/infra/keys/private.pem
       JWT_PUBLIC_KEY_PATH: /app/infra/keys/public.pem
     ports:
-      - "8001:8001"
+      - "127.0.0.1:8001:8001"
     volumes:
       - ./keys:/app/infra/keys:ro
     networks:
       - comptascan
-    labels:
-      - "traefik.enable=true"
-      - "traefik.http.routers.auth.rule=PathPrefix(`/api/auth`)"
-      - "traefik.http.routers.auth.entrypoints=web"
-      - "traefik.http.services.auth.loadbalancer.server.port=8001"
     depends_on:
       postgres:
         condition: service_healthy
@@ -140,16 +136,11 @@ services:
     environment:
       JWT_PUBLIC_KEY_PATH: /app/infra/keys/public.pem
     ports:
-      - "8002:8002"
+      - "127.0.0.1:8002:8002"
     volumes:
       - ./keys:/app/infra/keys:ro
     networks:
       - comptascan
-    labels:
-      - "traefik.enable=true"
-      - "traefik.http.routers.cabinet.rule=PathPrefix(`/api/cabinets`) || PathPrefix(`/api/clients`) || PathPrefix(`/api/comptables`)"
-      - "traefik.http.routers.cabinet.entrypoints=web"
-      - "traefik.http.services.cabinet.loadbalancer.server.port=8002"
     depends_on:
       postgres:
         condition: service_healthy
@@ -164,16 +155,11 @@ services:
     restart: unless-stopped
     env_file: ../.env
     ports:
-      - "8003:8003"
+      - "127.0.0.1:8003:8003"
     volumes:
       - ./keys:/app/infra/keys:ro
     networks:
       - comptascan
-    labels:
-      - "traefik.enable=true"
-      - "traefik.http.routers.invoice.rule=PathPrefix(`/api/factures`)"
-      - "traefik.http.routers.invoice.entrypoints=web"
-      - "traefik.http.services.invoice.loadbalancer.server.port=8003"
     environment:
       JWT_PUBLIC_KEY_PATH: /app/infra/keys/public.pem
       STORAGE_BACKEND: minio
@@ -195,16 +181,11 @@ services:
     environment:
       JWT_PUBLIC_KEY_PATH: /app/infra/keys/public.pem
     ports:
-      - "8006:8006"
+      - "127.0.0.1:8006:8006"
     volumes:
       - ./keys:/app/infra/keys:ro
     networks:
       - comptascan
-    labels:
-      - "traefik.enable=true"
-      - "traefik.http.routers.notification.rule=PathPrefix(`/api/notifications`) || PathPrefix(`/ws`)"
-      - "traefik.http.routers.notification.entrypoints=web"
-      - "traefik.http.services.notification.loadbalancer.server.port=8006"
     depends_on:
       rabbitmq:
         condition: service_healthy
@@ -216,6 +197,9 @@ services:
     build:
       context: ..
       dockerfile: services/ocr-service/Dockerfile
+      args:
+        # true : installe PaddleOCR (meilleure précision, image bien plus lourde)
+        INSTALL_PADDLEOCR: ${INSTALL_PADDLEOCR:-false}
     restart: unless-stopped
     env_file: ../.env
     environment:
@@ -236,7 +220,8 @@ services:
     restart: unless-stopped
     env_file: ../.env
     environment:
-      OLLAMA_BASE_URL: http://host.docker.internal:11434
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-llama3.2:latest}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     networks:
@@ -252,13 +237,18 @@ services:
       dockerfile: Dockerfile
     restart: unless-stopped
     ports:
-      - "4200:80"
+      - "127.0.0.1:4200:80"
     networks:
       - comptascan
-    labels:
-      - "traefik.enable=true"
-      - "traefik.http.routers.web.rule=PathPrefix(`/`)"
-      - "traefik.http.routers.web.priority=1"
-      - "traefik.http.routers.web.entrypoints=web"
-      - "traefik.http.services.web.loadbalancer.server.port=80"
 
+  # ── Ollama (optionnel) ───────────────────────────
+  # docker compose --profile llm up -d, puis OLLAMA_BASE_URL=http://ollama:11434 dans .env
+  # et : docker compose exec ollama ollama pull llama3.2
+  ollama:
+    image: ollama/ollama:latest
+    profiles: ["llm"]
+    restart: unless-stopped
+    volumes:
+      - ollama-data:/root/.ollama
+    networks:
+      - comptascan

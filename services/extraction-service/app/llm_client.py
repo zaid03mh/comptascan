@@ -14,6 +14,9 @@ from shared.logging import get_logger
 
 logger = get_logger(__name__)
 
+# Une extraction par regex n'est jamais présentée comme fiable
+HEURISTIC_MAX_CONFIDENCE = 0.5
+
 
 class LLMExtractor:
     def __init__(self) -> None:
@@ -31,12 +34,18 @@ class LLMExtractor:
             logger.info("ollama_extraction_success", fournisseur=extracted.fournisseur)
             return validate_and_enrich_extraction(extracted, ocr_confidence)
         except Exception as exc:
-            logger.warning(
+            # Niveau error : sans LLM, la qualité d'extraction chute nettement
+            logger.error(
                 "ollama_unavailable_using_heuristic_fallback",
                 error=str(exc),
+                base_url=self.base_url,
             )
             extracted = self._heuristic_fallback(raw_text)
-            return validate_and_enrich_extraction(extracted, ocr_confidence)
+            enriched = validate_and_enrich_extraction(extracted, ocr_confidence)
+            # Le repli reste visible pour le comptable : méthode tracée et confiance plafonnée
+            enriched.methode = "heuristique"
+            enriched.confidence_score = min(enriched.confidence_score, HEURISTIC_MAX_CONFIDENCE)
+            return enriched
 
     async def _call_ollama(self, raw_text: str) -> ExtractedInvoiceData:
         url = f"{self.base_url}/api/chat"

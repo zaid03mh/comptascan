@@ -14,6 +14,8 @@ from app.models.facture import Facture, StatutFacture
 from shared.events import InvoiceExtracted
 
 
+JPEG_MAGIC = b"\xff\xd8\xff\xe0"
+
 @pytest.mark.asyncio
 async def test_health_check(client: AsyncClient):
     response = await client.get("/health")
@@ -26,7 +28,7 @@ async def test_upload_facture_mobile_client(
     client: AsyncClient, client_auth_headers: dict[str, str], cabinet_id: uuid.UUID, client_user_id: uuid.UUID
 ):
     # Simulates mobile user capturing invoice photo (cf. Stitch Scan de facture)
-    fake_image_bytes = b"FAKE_JPEG_IMAGE_CONTENT_FOR_TESTING"
+    fake_image_bytes = JPEG_MAGIC + b"FAKE_JPEG_IMAGE_CONTENT_FOR_TESTING"
     files = {"file": ("facture_total.jpg", io.BytesIO(fake_image_bytes), "image/jpeg")}
 
     response = await client.post(
@@ -232,7 +234,7 @@ async def test_raw_image_requires_auth_and_ownership(
     from conftest import create_test_token
     from shared.security import Role
 
-    image_bytes = b"FAKE_JPEG_IMAGE_FOR_RAW_ENDPOINT"
+    image_bytes = JPEG_MAGIC + b"FAKE_JPEG_IMAGE_FOR_RAW_ENDPOINT"
     upload = await client.post(
         "/api/factures/upload",
         headers=client_auth_headers,
@@ -283,7 +285,7 @@ async def test_suspended_client_cannot_upload(
         return client.post(
             "/api/factures/upload",
             headers=client_auth_headers,
-            files={"file": ("ticket.jpg", io.BytesIO(b"FAKE"), "image/jpeg")},
+            files={"file": ("ticket.jpg", io.BytesIO(JPEG_MAGIC + b"FAKE"), "image/jpeg")},
         )
 
     await handle_client_status_changed(status_event("SUSPENDU"), session=db_session)
@@ -293,3 +295,123 @@ async def test_suspended_client_cannot_upload(
     await handle_client_status_changed(status_event("ACTIF"), session=db_session)
     accepted = await upload()
     assert accepted.status_code == 201
+
+
+# ── Sécurité de l'upload ────────────────────────────
+
+
+@pytest.mark.asyncio
+async def test_upload_rejects_non_image_content(client: AsyncClient, client_auth_headers: dict[str, str]):
+    # Extension et Content-Type mentent : seul le contenu fait foi
+    response = await client.post(
+        "/api/factures/upload",
+        headers=client_auth_headers,
+        files={"file": ("facture.jpg", io.BytesIO(b"<html><script>alert(1)</script></html>"), "image/jpeg")},
+    )
+    assert response.status_code == 415
+
+
+@pytest.mark.asyncio
+async def test_upload_rejects_oversized_file(client: AsyncClient, client_auth_headers: dict[str, str], monkeypatch):
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "MAX_UPLOAD_MB", 1)
+    big = JPEG_MAGIC + b"0" * (1024 * 1024 + 1)
+    response = await client.post(
+        "/api/factures/upload",
+        headers=client_auth_headers,
+        files={"file": ("big.jpg", io.BytesIO(big), "image/jpeg")},
+    )
+    assert response.status_code == 413
+
+
+@pytest.mark.asyncio
+async def test_upload_stores_detected_type_not_client_filename(
+    client: AsyncClient, client_auth_headers: dict[str, str]
+):
+    png = b"\x89PNG\r\n\x1a\n" + b"DATA"
+    response = await client.post(
+        "/api/factures/upload",
+        headers=client_auth_headers,
+        files={"file": ("../../evil.html", io.BytesIO(png), "text/html")},
+    )
+    assert response.status_code == 201
+    data = response.json()
+    assert data["filename"] == "evil.html"
+
+    raw = await client.get(f"/api/factures/{data['id']}/raw", headers=client_auth_headers)
+    assert raw.headers["content-type"] == "image/png"
+    assert raw.headers["x-content-type-options"] == "nosniff"
+
+
+@pytest.mark.asyncio
+async def test_comptable_cannot_upload_for_client_of_other_cabinet(
+    client: AsyncClient,
+    db_session: AsyncSession,
+    comptable_auth_headers: dict[str, str],
+):
+    from app.repositories.facture_repository import FactureRepository
+
+    foreign_client = uuid.uuid4()
+    await FactureRepository(db_session).set_client_access(foreign_client, uuid.uuid4(), "ACTIF")
+
+    response = await client.post(
+        "/api/factures/upload",
+        headers=comptable_auth_headers,
+        data={"client_id": str(foreign_client)},
+        files={"file": ("f.jpg", io.BytesIO(JPEG_MAGIC + b"X"), "image/jpeg")},
+    )
+    assert response.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_comptable_upload_checks_cabinet_service_when_client_unknown(
+    client: AsyncClient,
+    comptable_auth_headers: dict[str, str],
+    cabinet_id: uuid.UUID,
+    monkeypatch,
+):
+    import app.services.facture_service as fs
+
+    known = uuid.uuid4()
+    seen_tokens: list[str] = []
+
+    async def fake_fetch(client_id: uuid.UUID, bearer_token: str) -> str | None:
+        seen_tokens.append(bearer_token)
+        return "ACTIF" if client_id == known else None
+
+    monkeypatch.setattr(fs, "fetch_client_statut", fake_fetch)
+
+    def upload(target: uuid.UUID):
+        return client.post(
+            "/api/factures/upload",
+            headers=comptable_auth_headers,
+            data={"client_id": str(target)},
+            files={"file": ("f.jpg", io.BytesIO(JPEG_MAGIC + b"X"), "image/jpeg")},
+        )
+
+    assert (await upload(uuid.uuid4())).status_code == 404
+    ok = await upload(known)
+    assert ok.status_code == 201
+    assert ok.json()["cabinet_id"] == str(cabinet_id)
+    # Le jeton du comptable est relayé à cabinet-service
+    assert seen_tokens[0] == comptable_auth_headers["Authorization"].removeprefix("Bearer ")
+    # Deuxième envoi : la projection locale suffit, plus d'appel réseau
+    await upload(known)
+    assert len(seen_tokens) == 2
+
+
+def test_csv_export_neutralises_formulas():
+    from types import SimpleNamespace
+
+    from app.services.export_service import ExportService
+
+    facture = SimpleNamespace(
+        id=uuid.uuid4(), client_id=uuid.uuid4(), statut="A_VALIDER",
+        fournisseur='=HYPERLINK("http://x")', numero_facture="+123", date_facture=None,
+        date_echeance=None, montant_ht=1.0, montant_tva=0.2, montant_ttc=1.2,
+        devise="MAD", categorie=None,
+    )
+    csv_text = ExportService.export_csv([facture])
+    assert "'=HYPERLINK" in csv_text
+    assert ";'+123;" in csv_text

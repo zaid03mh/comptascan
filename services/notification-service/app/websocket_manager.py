@@ -31,13 +31,13 @@ class WebSocketManager:
         try:
             self.redis_client = aioredis.from_url(settings.REDIS_URL, decode_responses=True)
             await self.redis_client.ping()
-            logger.info("redis_connected_for_notifications", url=settings.REDIS_URL)
+            logger.info("redis_connected_for_notifications")
         except Exception as exc:
             logger.warning("redis_connection_failed_using_in_memory", error=str(exc))
             self.redis_client = None
 
-    async def connect(self, websocket: WebSocket, cabinet_id: str) -> None:
-        await websocket.accept()
+    def register(self, websocket: WebSocket, cabinet_id: str) -> None:
+        """Ajoute une connexion déjà acceptée et authentifiée au groupe de son cabinet."""
         if cabinet_id not in self.active_connections:
             self.active_connections[cabinet_id] = set()
         self.active_connections[cabinet_id].add(websocket)

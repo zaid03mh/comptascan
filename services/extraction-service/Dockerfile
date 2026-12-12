@@ -17,5 +17,10 @@ COPY services/extraction-service /app/services/extraction-service
 WORKDIR /app/services/extraction-service
 RUN pip install -e .
 
+
+# Pas de droits root à l'exécution
+RUN useradd --create-home --uid 10001 app && chown -R app /app
+USER app
+
 CMD ["python", "-m", "app.main"]
 

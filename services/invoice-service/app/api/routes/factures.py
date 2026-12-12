@@ -24,6 +24,7 @@ from fastapi import (
     Form,
     HTTPException,
     Query,
+    Request,
     Response,
     UploadFile,
     status,
@@ -41,6 +42,7 @@ router = APIRouter(prefix="/factures", tags=["factures"])
     dependencies=[require_role(Role.ADMIN_CABINET, Role.COMPTABLE, Role.CLIENT)],
 )
 async def upload_facture(
+    request: Request,
     current_user: CurrentUser,
     facture_service: Annotated[FactureService, Depends(get_facture_service)],
     file: UploadFile = File(...),
@@ -58,6 +60,9 @@ async def upload_facture(
                 detail="client_id est obligatoire pour un collaborateur comptable",
             )
         target_client_id = client_id
+        # Un collaborateur ne peut déposer que pour un client de son propre cabinet
+        bearer_token = request.headers.get("authorization", "").removeprefix("Bearer ").strip()
+        await facture_service.ensure_client_in_cabinet(target_client_id, cabinet_id, bearer_token)
 
     return await facture_service.upload_facture(
         file=file,
@@ -209,4 +214,13 @@ async def get_raw_file(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Fichier image introuvable",
         )
-    return Response(content=data, media_type=facture.mime_type or "image/jpeg")
+    return Response(
+        content=data,
+        media_type=facture.mime_type or "image/jpeg",
+        # Le navigateur ne doit ni deviner le type ni exécuter quoi que ce soit dans la pièce
+        headers={
+            "X-Content-Type-Options": "nosniff",
+            "Content-Security-Policy": "default-src 'none'; sandbox",
+            "Cache-Control": "private, no-store",
+        },
+    )

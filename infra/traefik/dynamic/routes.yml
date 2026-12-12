@@ -12,6 +12,29 @@ http:
       rule: "PathPrefix(`/api/factures`)"
       entryPoints: ["web"]
       service: invoice-service
+      middlewares: ["upload-limit"]
+    notification:
+      rule: "PathPrefix(`/api/notifications`) || Path(`/ws`)"
+      entryPoints: ["web"]
+      service: notification-service
+    # Front Angular : priorité minimale, ne capte que ce que les routes /api et /ws ne prennent pas
+    web:
+      rule: "PathPrefix(`/`)"
+      entryPoints: ["web"]
+      priority: 1
+      service: web
+      middlewares: ["security-headers"]
+
+  middlewares:
+    # Coupe les requêtes trop lourdes avant qu'elles n'atteignent le service (12 Mo)
+    upload-limit:
+      buffering:
+        maxRequestBodyBytes: 12582912
+    security-headers:
+      headers:
+        frameDeny: true
+        contentTypeNosniff: true
+        referrerPolicy: "strict-origin-when-cross-origin"
 
   services:
     auth-service:
@@ -26,3 +49,11 @@ http:
       loadBalancer:
         servers:
           - url: "http://invoice-service:8003"
+    notification-service:
+      loadBalancer:
+        servers:
+          - url: "http://notification-service:8006"
+    web:
+      loadBalancer:
+        servers:
+          - url: "http://web:80"

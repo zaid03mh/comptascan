@@ -26,4 +26,5 @@ class ExtractedInvoiceData(BaseModel):
     lignes: List[ExtractedLineItem] = Field(default_factory=list, description="Détail des lignes de facture")
     confidence_score: float = Field(default=0.0, description="Score de confiance global (0.0 à 1.0)")
     is_valid_math: bool = Field(default=False, description="Vrai si HT + TVA = TTC à 0.05 EUR près")
+    methode: str = Field(default="llm", description="'llm' (Ollama) ou 'heuristique' (repli regex)")
 

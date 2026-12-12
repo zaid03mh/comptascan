@@ -21,6 +21,11 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+# Moteur OCR principal (ocr_engine.py utilise l'API 2.x : use_angle_cls, show_log)
+paddle = [
+    "paddleocr>=2.7,<3",
+    "paddlepaddle>=2.6,<3",
+]
 dev = [
     "pytest>=8.0",
     "pytest-asyncio>=0.23",

@@ -139,7 +139,7 @@ class FactureRepository:
         if access is None:
             access = ClientAccess(client_id=client_id, cabinet_id=cabinet_id, statut=statut)
             self.session.add(access)
-        else:
+        elif access.cabinet_id == cabinet_id:
             access.statut = statut
         await self.session.commit()
         return access

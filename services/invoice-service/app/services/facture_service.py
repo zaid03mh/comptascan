@@ -16,8 +16,11 @@ from app.schemas.facture import (
     FactureUploadResponse,
     FactureValidationRequest,
 )
+from app.core.config import settings
+from app.services.cabinet_client import fetch_client_statut
 from app.services.export_service import ExportService
 from app.services.storage_service import StorageService
+from app.services.upload_validation import read_validated_upload
 from fastapi import HTTPException, UploadFile, status
 from shared.logging import get_logger
 
@@ -42,6 +45,29 @@ class FactureService:
                 detail="Accès suspendu : contactez votre cabinet comptable pour envoyer de nouvelles pièces.",
             )
 
+    async def ensure_client_in_cabinet(
+        self,
+        client_id: uuid.UUID,
+        cabinet_id: uuid.UUID,
+        bearer_token: str,
+    ) -> None:
+        """Vérifie que le dossier client appartient au cabinet du collaborateur qui téléverse."""
+        not_found = HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Client introuvable dans ce cabinet",
+        )
+        access = await self.facture_repo.get_client_access(client_id)
+        if access is not None:
+            if access.cabinet_id != cabinet_id:
+                raise not_found
+            return
+
+        # Pas encore de projection locale (client créé avant sa publication) : cabinet-service tranche
+        statut = await fetch_client_statut(client_id, bearer_token)
+        if statut is None:
+            raise not_found
+        await self.facture_repo.set_client_access(client_id, cabinet_id, statut)
+
     async def upload_facture(
         self,
         file: UploadFile,
@@ -50,25 +76,22 @@ class FactureService:
         user_id: uuid.UUID,
     ) -> FactureUploadResponse:
         await self.ensure_client_can_upload(client_id)
-        content = await file.read()
-        if not content:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Le fichier est vide",
-            )
+        content, kind = await read_validated_upload(file, settings.MAX_UPLOAD_MB * 1024 * 1024)
 
         facture_id = uuid.uuid4()
+        # Nom de fichier d'origine conservé pour l'affichage seulement (tronqué, sans chemin)
+        original_name = (file.filename or "facture").replace("\\", "/").rsplit("/", 1)[-1][:255]
         storage_path = self.storage.build_object_key(
             cabinet_id=cabinet_id,
             client_id=client_id,
             facture_id=facture_id,
-            filename=file.filename or "facture.jpg",
+            extension=kind.extension,
         )
 
         await self.storage.upload_file(
             storage_path=storage_path,
             content=content,
-            mime_type=file.content_type or "image/jpeg",
+            mime_type=kind.mime_type,
         )
 
         facture = Facture(
@@ -77,8 +100,8 @@ class FactureService:
             client_id=client_id,
             statut=StatutFacture.RECUE,
             storage_path=storage_path,
-            filename=file.filename or "facture.jpg",
-            mime_type=file.content_type or "image/jpeg",
+            filename=original_name,
+            mime_type=kind.mime_type,
         )
         saved = await self.facture_repo.create(facture)
 
@@ -89,7 +112,7 @@ class FactureService:
                 facture_id=facture_id,
                 user_id=user_id,
                 action="UPLOAD",
-                details=f"Fichier téléversé : {file.filename}",
+                details=f"Fichier téléversé : {original_name}",
             )
         )
 

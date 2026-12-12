@@ -1,6 +1,6 @@
+# Dashboard désactivé : en mode "insecure" il exposait toute la configuration sans authentification.
 api:
-  dashboard: true
-  insecure: true
+  dashboard: false
 
 entryPoints:
   web:

@@ -19,7 +19,13 @@ RUN pip install -e /app/services/shared
 
 COPY services/ocr-service /app/services/ocr-service
 WORKDIR /app/services/ocr-service
-RUN pip install -e .
+# PaddleOCR est optionnel (image bien plus lourde) ; sinon repli sur Tesseract
+ARG INSTALL_PADDLEOCR=false
+RUN if [ "$INSTALL_PADDLEOCR" = "true" ]; then pip install -e ".[paddle]"; else pip install -e .; fi
+
+# Pas de droits root à l'exécution
+RUN useradd --create-home --uid 10001 app && chown -R app /app
+USER app
 
 CMD ["python", "-m", "app.main"]
 

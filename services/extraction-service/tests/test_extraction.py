@@ -69,6 +69,7 @@ async def test_extractor_heuristic_from_raw_text():
     )
 
     extractor = LLMExtractor()
+    extractor.base_url = "http://127.0.0.1:9"  # Ollama injoignable : force le repli regex
     result = await extractor.extract_from_text(raw_ocr, ocr_confidence=0.90)
 
     assert result.fournisseur == "TotalEnergies"
@@ -78,7 +79,9 @@ async def test_extractor_heuristic_from_raw_text():
     assert result.montant_tva == 8.08
     assert result.montant_ttc == 48.50
     assert result.is_valid_math is True
-    assert result.confidence_score > 0.70
+    # Le repli est tracé et jamais présenté comme fiable
+    assert result.methode == "heuristique"
+    assert result.confidence_score == 0.5
 
 
 @pytest.mark.asyncio
@@ -101,6 +104,7 @@ async def test_extraction_consumer_process_message():
     )
 
     consumer = ExtractionConsumer()
+    consumer.extractor.base_url = "http://127.0.0.1:9"  # sans Ollama : repli regex
     extracted_event = await consumer.process_message(event)
 
     assert extracted_event.invoice_id == event.invoice_id
@@ -108,5 +112,6 @@ async def test_extraction_consumer_process_message():
     assert extracted_event.fournisseur == "TotalEnergies Marketing"
     assert extracted_event.numero == "FA-2026-001"
     assert extracted_event.montant_ttc == 120.00
-    assert extracted_event.confidence_score > 0.70
+    assert extracted_event.methode == "heuristique"
+    assert extracted_event.confidence_score == 0.5
 

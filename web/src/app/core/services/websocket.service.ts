@@ -52,17 +52,22 @@ export class WebSocketService implements OnDestroy {
     if (!token) return;
 
     try {
-      const url = `${environment.wsUrl}?token=${encodeURIComponent(token)}`;
-      this.socket = new WebSocket(url);
+      // Le jeton part dans le premier message, pas dans l'URL (qui finit dans les logs d'accès)
+      const socket = new WebSocket(environment.wsUrl);
+      this.socket = socket;
 
-      this.socket.onopen = () => {
-        this.isConnectedSubject.next(true);
+      socket.onopen = () => {
+        socket.send(JSON.stringify({ type: 'auth', token }));
       };
 
-      this.socket.onmessage = (event) => {
+      socket.onmessage = (event) => {
         if (event.data === 'pong') return;
         try {
           const parsed = JSON.parse(event.data);
+          if (parsed?.type === 'auth_ok') {
+            this.isConnectedSubject.next(true);
+            return;
+          }
           this.messagesSubject.next(parsed);
         } catch (e) {
           console.warn('Invalid WebSocket payload received:', event.data);

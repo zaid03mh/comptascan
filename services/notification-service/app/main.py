@@ -11,7 +11,7 @@ from app.api.routes import devices_router, health_router, ws_router
 from app.config import settings
 from app.consumer import NotificationConsumer
 from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
+from shared.http import add_cors
 from shared.logging import get_logger, setup_logging
 
 setup_logging(log_level=settings.LOG_LEVEL)
@@ -39,13 +39,8 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+# CORS : origines lues dans CORS_ORIGINS
+add_cors(app)
 
 app.include_router(health_router)
 app.include_router(devices_router, prefix="/api")

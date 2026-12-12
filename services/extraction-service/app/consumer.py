@@ -65,6 +65,7 @@ class ExtractionConsumer:
             devise=extracted.devise,
             lignes=[ligne.model_dump() for ligne in extracted.lignes],
             confidence_score=extracted.confidence_score,
+            methode=extracted.methode,
             extracted_at=datetime.now(timezone.utc),
         )
 
