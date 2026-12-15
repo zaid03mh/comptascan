@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 import '../config/env.dart';
+import '../config/server_config.dart';
 import '../storage/secure_storage.dart';
 
 class AuthInterceptor extends QueuedInterceptor {
@@ -20,6 +21,9 @@ class AuthInterceptor extends QueuedInterceptor {
     RequestOptions options,
     RequestInterceptorHandler handler,
   ) async {
+    // Adresse réglée dans l'application (peut changer sans redémarrer)
+    options.baseUrl = ServerConfig.baseUrl;
+
     final isAuth = options.path.contains('/api/auth/login') ||
         options.path.contains('/api/auth/activate') ||
         options.path.contains('/api/auth/refresh');
@@ -42,6 +46,7 @@ class AuthInterceptor extends QueuedInterceptor {
       final refreshToken = await _storage.getRefreshToken();
       if (refreshToken != null) {
         try {
+          _tokenDio.options.baseUrl = ServerConfig.baseUrl;
           final res = await _tokenDio.post(
             '/api/auth/refresh',
             data: {'refresh_token': refreshToken},

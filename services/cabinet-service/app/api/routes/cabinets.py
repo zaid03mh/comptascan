@@ -6,25 +6,22 @@ import uuid
 from typing import Annotated
 
 from app.api.deps import CurrentUser, get_cabinet_service
-from app.schemas.cabinet import CabinetCreate, CabinetRead, CabinetUpdate
+from app.schemas.cabinet import CabinetRead, CabinetUpdate
 from app.services.cabinet_service import CabinetService
-from fastapi import APIRouter, Depends, status
-from shared.security import Role, require_role
+from fastapi import APIRouter, Depends, HTTPException, status
+from shared.security import Role, TokenPayload, require_role
 
 router = APIRouter(prefix="/cabinets", tags=["cabinets"])
 
 
-@router.post(
-    "",
-    response_model=CabinetRead,
-    status_code=status.HTTP_201_CREATED,
-    summary="Créer un nouveau cabinet",
-)
-async def create_cabinet(
-    data: CabinetCreate,
-    cabinet_service: Annotated[CabinetService, Depends(get_cabinet_service)],
-) -> CabinetRead:
-    return await cabinet_service.create_cabinet(data)
+# Pas de création de cabinet par l'API publique : elle se fait en ligne de commande
+# sur le serveur (python -m app.cli create-cabinet), avant de créer son administrateur.
+
+
+def _ensure_own_cabinet(cabinet_id: uuid.UUID, current_user: TokenPayload) -> None:
+    """Un collaborateur n'accède qu'à son propre cabinet (404 pour ne rien révéler des autres)."""
+    if str(cabinet_id) != current_user.cabinet_id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Cabinet introuvable")
 
 
 @router.get(
@@ -48,8 +45,10 @@ async def get_current_cabinet(
 )
 async def get_cabinet(
     cabinet_id: uuid.UUID,
+    current_user: CurrentUser,
     cabinet_service: Annotated[CabinetService, Depends(get_cabinet_service)],
 ) -> CabinetRead:
+    _ensure_own_cabinet(cabinet_id, current_user)
     return await cabinet_service.get_cabinet(cabinet_id)
 
 
@@ -62,7 +61,9 @@ async def get_cabinet(
 async def update_cabinet(
     cabinet_id: uuid.UUID,
     data: CabinetUpdate,
+    current_user: CurrentUser,
     cabinet_service: Annotated[CabinetService, Depends(get_cabinet_service)],
 ) -> CabinetRead:
+    _ensure_own_cabinet(cabinet_id, current_user)
     return await cabinet_service.update_cabinet(cabinet_id, data)
 

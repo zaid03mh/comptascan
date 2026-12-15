@@ -20,8 +20,15 @@ HEURISTIC_MAX_CONFIDENCE = 0.5
 
 class LLMExtractor:
     def __init__(self) -> None:
-        self.base_url = settings.OLLAMA_BASE_URL.rstrip("/")
-        self.model = settings.OLLAMA_MODEL
+        self.provider = settings.LLM_PROVIDER.lower()
+        if self.provider == "deepseek":
+            self.base_url = settings.DEEPSEEK_BASE_URL.rstrip("/")
+            self.model = settings.DEEPSEEK_MODEL
+            self.api_key = settings.DEEPSEEK_API_KEY
+        else:
+            self.base_url = settings.OLLAMA_BASE_URL.rstrip("/")
+            self.model = settings.OLLAMA_MODEL
+            self.api_key = None
 
     async def extract_from_text(
         self,
@@ -30,13 +37,17 @@ class LLMExtractor:
     ) -> ExtractedInvoiceData:
         """Appelle Ollama pour extraire les données de facturation ou utilise le parseur de repli."""
         try:
-            extracted = await self._call_ollama(raw_text)
-            logger.info("ollama_extraction_success", fournisseur=extracted.fournisseur)
+            if self.provider == "deepseek":
+                extracted = await self._call_deepseek(raw_text)
+            else:
+                extracted = await self._call_ollama(raw_text)
+            logger.info("llm_extraction_success", provider=self.provider, model=self.model)
             return validate_and_enrich_extraction(extracted, ocr_confidence)
         except Exception as exc:
             # Niveau error : sans LLM, la qualité d'extraction chute nettement
             logger.error(
-                "ollama_unavailable_using_heuristic_fallback",
+                "llm_unavailable_using_heuristic_fallback",
+                provider=self.provider,
                 error=str(exc),
                 base_url=self.base_url,
             )
@@ -46,6 +57,30 @@ class LLMExtractor:
             enriched.methode = "heuristique"
             enriched.confidence_score = min(enriched.confidence_score, HEURISTIC_MAX_CONFIDENCE)
             return enriched
+
+    async def _call_deepseek(self, raw_text: str) -> ExtractedInvoiceData:
+        """API DeepSeek (format OpenAI) en mode JSON."""
+        if not self.api_key:
+            raise RuntimeError("DEEPSEEK_API_KEY absente")
+        payload = {
+            "model": self.model,
+            "messages": [
+                {"role": "system", "content": SYSTEM_PROMPT},
+                {"role": "user", "content": build_user_prompt(raw_text)},
+            ],
+            "response_format": {"type": "json_object"},
+            "temperature": 0.1,
+            "stream": False,
+        }
+        async with httpx.AsyncClient(timeout=settings.LLM_TIMEOUT_SECONDS) as client:
+            resp = await client.post(
+                f"{self.base_url}/chat/completions",
+                json=payload,
+                headers={"Authorization": f"Bearer {self.api_key}"},
+            )
+            resp.raise_for_status()
+            content = resp.json()["choices"][0]["message"]["content"] or "{}"
+            return ExtractedInvoiceData.model_validate(json.loads(content))
 
     async def _call_ollama(self, raw_text: str) -> ExtractedInvoiceData:
         url = f"{self.base_url}/api/chat"

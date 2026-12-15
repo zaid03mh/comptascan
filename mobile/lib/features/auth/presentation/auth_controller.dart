@@ -1,3 +1,5 @@
+import 'package:dio/dio.dart';
+import '../../../core/config/server_config.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/network/dio_client.dart';
 import '../../../core/storage/secure_storage.dart';
@@ -80,7 +82,7 @@ class AuthController extends StateNotifier<AuthState> {
     } catch (e) {
       state = state.copyWith(
         status: AuthStatus.error,
-        errorMessage: 'Identifiants invalides ou compte suspendu.',
+        errorMessage: _loginErrorMessage(e),
       );
       return false;
     }
@@ -98,3 +100,18 @@ final authStateProvider = StateNotifierProvider<AuthController, AuthState>((ref)
   return AuthController(repository);
 });
 
+
+/// Distingue un serveur injoignable d'un refus de connexion (le message du backend fait foi).
+String _loginErrorMessage(Object error) {
+  if (error is DioException) {
+    final response = error.response;
+    if (response == null) {
+      return 'Serveur injoignable (${ServerConfig.baseUrl}). '
+          'Vérifiez le réseau ou l\'adresse du serveur ci-dessous.';
+    }
+    final data = response.data;
+    if (data is Map && data['detail'] is String) return data['detail'] as String;
+    return 'Erreur du serveur (${response.statusCode}).';
+  }
+  return 'Identifiants invalides ou compte suspendu.';
+}

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../../core/config/server_config.dart';
 import '../../../core/theme/app_theme.dart';
 import 'auth_controller.dart';
 
@@ -34,6 +35,78 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
     if (success && mounted) {
       context.go('/home');
+    }
+  }
+
+  Future<void> _editServer() async {
+    final controller = TextEditingController(text: ServerConfig.baseUrl);
+    String? error;
+    bool testing = false;
+
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
+          title: const Text('Adresse du serveur'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'IP du PC qui fait tourner ComptaScan, par exemple 192.168.1.20. '
+                'En USB avec « adb reverse » : localhost.',
+                style: TextStyle(fontSize: 13, color: AppTheme.textMuted),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: controller,
+                keyboardType: TextInputType.url,
+                autocorrect: false,
+                decoration: const InputDecoration(hintText: 'http://192.168.1.20'),
+              ),
+              if (error != null) ...[
+                const SizedBox(height: 10),
+                Text(error!, style: const TextStyle(color: AppTheme.danger, fontSize: 13)),
+              ],
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: testing ? null : () => Navigator.pop(dialogContext, false),
+              child: const Text('Annuler'),
+            ),
+            ElevatedButton(
+              onPressed: testing
+                  ? null
+                  : () async {
+                      setDialogState(() {
+                        testing = true;
+                        error = null;
+                      });
+                      final result = await ServerConfig.check(controller.text);
+                      final problem = result.error;
+                      if (problem == null) {
+                        await ServerConfig.save(ref.read(secureStorageProvider), result.url);
+                        if (dialogContext.mounted) Navigator.pop(dialogContext, true);
+                      } else {
+                        setDialogState(() {
+                          testing = false;
+                          error = problem;
+                        });
+                      }
+                    },
+              child: Text(testing ? 'Test…' : 'Tester et enregistrer'),
+            ),
+          ],
+        ),
+      ),
+    );
+    controller.dispose();
+    if (saved == true && mounted) {
+      setState(() {});
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Serveur joignable : ${ServerConfig.baseUrl}')),
+      );
     }
   }
 
@@ -229,6 +302,19 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         fontSize: 13,
                         color: AppTheme.textMuted.withValues(alpha: 0.8),
                         height: 1.4,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+
+                  // Adresse du serveur (réglable sans reconstruire l'APK)
+                  Center(
+                    child: TextButton.icon(
+                      onPressed: isLoading ? null : _editServer,
+                      icon: const Icon(Icons.dns_outlined, size: 18),
+                      label: Text(
+                        'Serveur : ${ServerConfig.baseUrl}',
+                        style: const TextStyle(fontSize: 13),
                       ),
                     ),
                   ),

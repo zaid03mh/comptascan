@@ -69,7 +69,7 @@ async def test_extractor_heuristic_from_raw_text():
     )
 
     extractor = LLMExtractor()
-    extractor.base_url = "http://127.0.0.1:9"  # Ollama injoignable : force le repli regex
+    extractor.provider, extractor.base_url = "ollama", "http://127.0.0.1:9"  # LLM injoignable : repli regex
     result = await extractor.extract_from_text(raw_ocr, ocr_confidence=0.90)
 
     assert result.fournisseur == "TotalEnergies"
@@ -104,7 +104,8 @@ async def test_extraction_consumer_process_message():
     )
 
     consumer = ExtractionConsumer()
-    consumer.extractor.base_url = "http://127.0.0.1:9"  # sans Ollama : repli regex
+    consumer.extractor.provider = "ollama"
+    consumer.extractor.base_url = "http://127.0.0.1:9"  # LLM injoignable : repli regex
     extracted_event = await consumer.process_message(event)
 
     assert extracted_event.invoice_id == event.invoice_id
@@ -115,3 +116,48 @@ async def test_extraction_consumer_process_message():
     assert extracted_event.methode == "heuristique"
     assert extracted_event.confidence_score == 0.5
 
+
+@pytest.mark.asyncio
+async def test_deepseek_call_uses_json_mode_and_bearer(monkeypatch):
+    import json as _json
+
+    import httpx
+
+    captured: dict = {}
+    llm_answer = {
+        "fournisseur": "Maroc Telecom", "numero": "F-77", "date_facture": "2026-11-02",
+        "montant_ht": 100.0, "montant_tva": 20.0, "montant_ttc": 120.0, "devise": "MAD",
+        "lignes": [],
+    }
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured["url"] = str(request.url)
+        captured["auth"] = request.headers["authorization"]
+        captured["body"] = _json.loads(request.content)
+        return httpx.Response(200, json={"choices": [{"message": {"content": _json.dumps(llm_answer)}}]})
+
+    real_client = httpx.AsyncClient
+    monkeypatch.setattr(
+        httpx, "AsyncClient", lambda **kw: real_client(transport=httpx.MockTransport(handler), **kw)
+    )
+
+    extractor = LLMExtractor()
+    extractor.provider, extractor.api_key = "deepseek", "sk-test"
+    extractor.base_url, extractor.model = "https://api.deepseek.com", "deepseek-flash"
+    result = await extractor.extract_from_text("Maroc Telecom ...", ocr_confidence=0.9)
+
+    assert captured["url"] == "https://api.deepseek.com/chat/completions"
+    assert captured["auth"] == "Bearer sk-test"
+    assert captured["body"]["model"] == "deepseek-flash"
+    assert captured["body"]["response_format"] == {"type": "json_object"}
+    assert result.methode == "llm"
+    assert result.fournisseur == "Maroc Telecom"
+    assert result.is_valid_math is True
+
+
+@pytest.mark.asyncio
+async def test_deepseek_without_key_falls_back_to_heuristic():
+    extractor = LLMExtractor()
+    extractor.provider, extractor.api_key = "deepseek", None
+    result = await extractor.extract_from_text("Fournisseur X\nTOTAL TTC: 12.00\n", ocr_confidence=0.9)
+    assert result.methode == "heuristique"

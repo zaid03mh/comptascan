@@ -10,6 +10,19 @@ class SecureStorageService {
   static const _keyAccessToken = 'comptascan_access_token';
   static const _keyRefreshToken = 'comptascan_refresh_token';
   static const _keyUserData = 'comptascan_user_data';
+  static const _keyServerUrl = 'comptascan_server_url';
+
+  Future<String?> getServerUrl() async {
+    try {
+      return await _storage.read(key: _keyServerUrl);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> saveServerUrl(String url) async {
+    await _storage.write(key: _keyServerUrl, value: url);
+  }
 
   Future<String?> getAccessToken() async {
     try {
@@ -49,8 +62,11 @@ class SecureStorageService {
     }
   }
 
+  /// Efface la session ; l'adresse du serveur est conservée.
   Future<void> clear() async {
-    await _storage.deleteAll();
+    await _storage.delete(key: _keyAccessToken);
+    await _storage.delete(key: _keyRefreshToken);
+    await _storage.delete(key: _keyUserData);
   }
 }
 

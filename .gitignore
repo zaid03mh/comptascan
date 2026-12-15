@@ -52,3 +52,8 @@ mobile/.flutter-plugins-dependencies
 # ── OS ─────────────────────────────────────────────
 .DS_Store
 Thumbs.db
+
+# ── Déploiement ──
+infra/deploy/.env.prod
+infra/traefik/traefik.prod.yml
+infra/deploy/demo-accounts.txt

@@ -1,0 +1,12 @@
+# Contexte de build des services : seul services/ est utile
+**/__pycache__
+**/.pytest_cache
+**/.ruff_cache
+**/storage
+.env
+infra/keys
+web
+mobile
+.git
+.idea
+dist

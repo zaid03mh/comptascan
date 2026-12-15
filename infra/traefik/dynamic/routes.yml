@@ -2,25 +2,20 @@ http:
   routers:
     auth:
       rule: "PathPrefix(`/api/auth`)"
-      entryPoints: ["web"]
       service: auth-service
     cabinet:
       rule: "PathPrefix(`/api/cabinets`) || PathPrefix(`/api/clients`) || PathPrefix(`/api/comptables`)"
-      entryPoints: ["web"]
       service: cabinet-service
     invoice:
       rule: "PathPrefix(`/api/factures`)"
-      entryPoints: ["web"]
       service: invoice-service
       middlewares: ["upload-limit"]
     notification:
       rule: "PathPrefix(`/api/notifications`) || Path(`/ws`)"
-      entryPoints: ["web"]
       service: notification-service
     # Front Angular : priorité minimale, ne capte que ce que les routes /api et /ws ne prennent pas
     web:
       rule: "PathPrefix(`/`)"
-      entryPoints: ["web"]
       priority: 1
       service: web
       middlewares: ["security-headers"]

@@ -28,7 +28,15 @@ class Settings(BaseSettings):
             f"@{self.RABBITMQ_HOST}:{self.RABBITMQ_PORT}/"
         )
 
-    # LLM Settings (Ollama)
+    # Fournisseur du LLM : "deepseek" (API compatible OpenAI) ou "ollama" (local)
+    LLM_PROVIDER: str = "deepseek"
+
+    # DeepSeek
+    DEEPSEEK_API_KEY: str | None = None
+    DEEPSEEK_BASE_URL: str = "https://api.deepseek.com"
+    DEEPSEEK_MODEL: str = "deepseek-flash"
+
+    # Ollama
     OLLAMA_BASE_URL: str = "http://localhost:11434"
     OLLAMA_MODEL: str = "llama3.2:latest"
     LLM_TIMEOUT_SECONDS: float = 60.0

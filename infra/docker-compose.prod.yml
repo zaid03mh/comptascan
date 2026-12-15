@@ -1,0 +1,19 @@
+# Surcharge de production (serveur Oracle Cloud) :
+#   docker compose --env-file ../.env -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+# HTTPS via Let's Encrypt sur DOMAIN (par défaut <ip>.sslip.io), HTTP redirigé vers HTTPS.
+
+volumes:
+  letsencrypt:
+
+services:
+  traefik:
+    volumes:
+      # Remplace traefik.yml (même cible) par la version HTTPS générée par deploy.sh
+      - ./traefik/traefik.prod.yml:/etc/traefik/traefik.yml:ro
+      - letsencrypt:/letsencrypt
+    ports:
+      - "443:443"
+
+  # Le front n'a pas besoin d'être joignable hors de Traefik en production
+  web:
+    ports: !reset []

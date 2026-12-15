@@ -18,34 +18,32 @@ async def test_health_check(client: AsyncClient):
 
 
 @pytest.mark.asyncio
-async def test_create_and_get_cabinet(client: AsyncClient):
-    # Création d'un cabinet
-    create_resp = await client.post(
-        "/api/cabinets",
-        json={
-            "nom": "Cabinet Test & Associés",
-            "siren": "987654321",
-            "email": "contact@cabinet-test.fr",
-            "ville": "Lyon",
-            "code_postal": "69002",
-        },
-    )
-    assert create_resp.status_code == 201
-    cab_data = create_resp.json()
-    assert cab_data["nom"] == "Cabinet Test & Associés"
-    cabinet_id = cab_data["id"]
-
-    # Consultation du cabinet
-    # Un admin ou comptable peut consulter
+async def test_create_and_get_cabinet(client: AsyncClient, db_session):
+    from app.repositories.cabinet_repository import CabinetRepository
+    from app.schemas.cabinet import CabinetCreate
+    from app.services.cabinet_service import CabinetService
     from tests.conftest import create_test_token
-    admin_token = create_test_token(uuid.uuid4(), uuid.UUID(cabinet_id), Role.ADMIN_CABINET)
 
-    get_resp = await client.get(
-        f"/api/cabinets/{cabinet_id}",
-        headers={"Authorization": f"Bearer {admin_token}"},
+    # La création passe par la ligne de commande (service), plus par l'API publique
+    public = await client.post("/api/cabinets", json={"nom": "Pirate", "email": "x@y.fr"})
+    assert public.status_code in (404, 405)
+
+    cabinet = await CabinetService(CabinetRepository(db_session)).create_cabinet(
+        CabinetCreate(nom="Cabinet Test & Associés", email="contact@cabinet-test.fr", ville="Lyon")
     )
+    admin_token = create_test_token(uuid.uuid4(), cabinet.id, Role.ADMIN_CABINET)
+    headers = {"Authorization": f"Bearer {admin_token}"}
+
+    get_resp = await client.get(f"/api/cabinets/{cabinet.id}", headers=headers)
     assert get_resp.status_code == 200
     assert get_resp.json()["email"] == "contact@cabinet-test.fr"
+
+    # Un admin d'un autre cabinet ne voit ni ne modifie ce cabinet
+    other = create_test_token(uuid.uuid4(), uuid.uuid4(), Role.ADMIN_CABINET)
+    other_headers = {"Authorization": f"Bearer {other}"}
+    assert (await client.get(f"/api/cabinets/{cabinet.id}", headers=other_headers)).status_code == 404
+    put = await client.put(f"/api/cabinets/{cabinet.id}", headers=other_headers, json={"nom": "Volé"})
+    assert put.status_code == 404
 
 
 @pytest.mark.asyncio

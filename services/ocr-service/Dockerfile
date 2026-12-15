@@ -24,7 +24,7 @@ ARG INSTALL_PADDLEOCR=false
 RUN if [ "$INSTALL_PADDLEOCR" = "true" ]; then pip install -e ".[paddle]"; else pip install -e .; fi
 
 # Pas de droits root à l'exécution
-RUN useradd --create-home --uid 10001 app && chown -R app /app
+RUN useradd --create-home --uid 10001 app && mkdir -p /data/factures && chown -R app /app /data
 USER app
 
 CMD ["python", "-m", "app.main"]
