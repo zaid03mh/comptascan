@@ -1,3 +1,4 @@
+import { forkJoin } from 'rxjs';
 import { Component, OnInit, OnDestroy, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
@@ -468,23 +469,18 @@ export class DashboardComponent implements OnInit, OnDestroy {
         this.clientsCount = clients.filter(c => c.statut === StatutAcces.ACTIF).length;
         clients.forEach(c => this.clientsMap.set(c.id, c.nom));
 
-        // Load invoices
-        this.facturesService.getFactures().subscribe({
-          next: (factures: FactureListItem[]) => {
+        // Factures à valider (8 plus récentes) et compteurs calculés côté serveur
+        forkJoin({
+          aValider: this.facturesService.getFacturesPage({ statut: StatutFacture.A_VALIDER, limit: 8 }),
+          stats: this.facturesService.getStats()
+        }).subscribe({
+          next: ({ aValider, stats }) => {
             this.isLoading = false;
-            const aValider = factures.filter(f => f.statut === StatutFacture.A_VALIDER);
-            this.facturesAValider = aValider.slice(0, 8);
-            this.countAValider = aValider.length;
-            const today = new Date().toDateString();
-            this.totalDevise = factures.find(f => f.statut === StatutFacture.VALIDEE)?.devise || 'MAD';
-            this.countAujourdhui = factures.filter(f => new Date(f.created_at).toDateString() === today).length;
-
-            this.totalTTC = factures.reduce((acc, f) => {
-              if (f.statut === StatutFacture.VALIDEE && f.montant_ttc) {
-                return acc + f.montant_ttc;
-              }
-              return acc;
-            }, 0);
+            this.facturesAValider = aValider.items;
+            this.countAValider = aValider.total;
+            this.countAujourdhui = stats.recues_aujourdhui;
+            this.totalTTC = stats.total_ttc_valide;
+            this.totalDevise = 'MAD';
           },
           error: () => {
             this.isLoading = false;

@@ -252,3 +252,30 @@ async def test_login_brute_force_is_throttled(client: AsyncClient, active_user: 
         assert r.status_code == 401
     r = await client.post("/api/auth/login", headers=ip, json={"email": "autre@x.ma", "password": "x"})
     assert r.status_code == 429
+
+
+@pytest.mark.asyncio
+async def test_web_cookie_mode_keeps_refresh_token_out_of_javascript(
+    client: AsyncClient, active_user: User, monkeypatch
+):
+    from app.core.config import settings
+
+    # Le client de test parle en http:// : un cookie Secure ne lui serait pas renvoyé
+    monkeypatch.setattr(settings, "REFRESH_COOKIE_SECURE", False)
+    web = {"X-Auth-Mode": "cookie"}
+    login = await client.post("/api/auth/login", headers=web,
+                              json={"email": "client@example.com", "password": "Password123!"})
+    assert login.status_code == 200
+    assert login.json()["refresh_token"] == ""  # rien de durable lisible par la page
+    cookie = login.headers["set-cookie"].lower()
+    assert "comptascan_refresh=" in cookie and "httponly" in cookie and "samesite=strict" in cookie
+    assert "path=/api/auth" in cookie
+
+    # Refresh sans corps : le cookie suffit, et il est renouvelé (rotation)
+    refreshed = await client.post("/api/auth/refresh", headers=web)
+    assert refreshed.status_code == 200 and refreshed.json()["access_token"]
+
+    logout = await client.post("/api/auth/logout", headers=web)
+    assert logout.status_code == 200
+    client.cookies.clear()
+    assert (await client.post("/api/auth/refresh", headers=web)).status_code == 401

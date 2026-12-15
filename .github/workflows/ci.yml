@@ -51,6 +51,7 @@ jobs:
         run: |
           npm ci
           npx ng build --configuration production
+          npx ng test
 
   mobile:
     name: Analyse et tests mobile

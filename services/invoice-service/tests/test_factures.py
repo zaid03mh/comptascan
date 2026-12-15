@@ -683,3 +683,27 @@ async def test_retention_purges_only_old_rejected(
     assert await purge_rejected(db_session, storage, jours=180, dry_run=False) == 1
     remaining = {f.id for f in (await db_session.execute(select(Facture))).scalars().all()}
     assert remaining == {old_validated.id, recent_rejected.id}
+
+
+@pytest.mark.asyncio
+async def test_list_is_paginated_and_stats_cover_everything(
+    client: AsyncClient, db_session: AsyncSession, comptable_auth_headers: dict[str, str],
+    cabinet_id: uuid.UUID, client_user_id: uuid.UUID,
+):
+    for _ in range(5):
+        await _new_facture(db_session, cabinet_id, client_user_id)
+    validee = await _facture_a_valider(db_session, cabinet_id, client_user_id, numero="V-1")
+    validee.statut = StatutFacture.VALIDEE
+    await db_session.commit()
+
+    page1 = await client.get("/api/factures", headers=comptable_auth_headers, params={"limit": 4})
+    page2 = await client.get("/api/factures", headers=comptable_auth_headers, params={"limit": 4, "offset": 4})
+    assert page1.headers["X-Total-Count"] == "6"
+    assert len(page1.json()) == 4 and len(page2.json()) == 2
+    assert not {f["id"] for f in page1.json()} & {f["id"] for f in page2.json()}
+    assert (await client.get("/api/factures", headers=comptable_auth_headers, params={"limit": 1000})).status_code == 422
+
+    stats = (await client.get("/api/factures/stats", headers=comptable_auth_headers)).json()
+    assert stats["par_statut"] == {"RECUE": 5, "VALIDEE": 1}
+    assert stats["total_ttc_valide"] == 120.0
+    assert stats["recues_aujourdhui"] == 6

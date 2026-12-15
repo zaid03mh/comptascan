@@ -29,7 +29,6 @@ class AppTheme {
         seedColor: primary,
         primary: primary,
         secondary: secondary,
-        background: background,
         surface: surface,
       ),
       scaffoldBackgroundColor: background,

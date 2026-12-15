@@ -1,11 +1,18 @@
 import { Injectable, inject } from '@angular/core';
 import { Router } from '@angular/router';
-import { HttpClient } from '@angular/common/http';
-import { BehaviorSubject, Observable, of, throwError } from 'rxjs';
+import { HttpClient, HttpHeaders } from '@angular/common/http';
+import { BehaviorSubject, Observable, firstValueFrom, of, throwError } from 'rxjs';
 import { catchError, finalize, shareReplay, tap } from 'rxjs/operators';
 import { environment } from '../../../environments/environment';
 import { Role, StatutCompte, TokenResponse, User } from '../models/user.model';
 
+/**
+ * Session web sans jeton dans le stockage du navigateur :
+ * - le refresh token vit dans un cookie HttpOnly posé par auth-service (en-tête X-Auth-Mode: cookie),
+ *   illisible par le JavaScript de la page, donc par une éventuelle faille XSS ;
+ * - l'access token (15 min) ne vit qu'en mémoire ; après un rechargement de page, la session
+ *   est restaurée par un appel à /refresh (voir restoreSession, lancé au démarrage de l'app).
+ */
 @Injectable({
   providedIn: 'root'
 })
@@ -13,27 +20,30 @@ export class AuthService {
   private http = inject(HttpClient);
   private router = inject(Router);
 
-  private readonly ACCESS_TOKEN_KEY = 'comptascan_access_token';
-  private readonly REFRESH_TOKEN_KEY = 'comptascan_refresh_token';
-  private readonly USER_KEY = 'comptascan_user';
+  /** Demande à auth-service le refresh token en cookie HttpOnly */
+  private readonly cookieMode = { headers: new HttpHeaders({ 'X-Auth-Mode': 'cookie' }), withCredentials: true };
 
+  private accessToken: string | null = null;
   private refreshInFlight$: Observable<TokenResponse> | null = null;
 
-  private currentUserSubject = new BehaviorSubject<User | null>(this.getStoredUser());
+  private currentUserSubject = new BehaviorSubject<User | null>(null);
   public currentUser$ = this.currentUserSubject.asObservable();
 
   constructor() {
-    // If token exists on reload, try fetching fresh /me profile
-    if (this.getToken()) {
-      this.fetchCurrentUser().subscribe({
-        // Ne déconnecte que si le jeton est refusé (pas sur une simple panne réseau)
-        error: (err) => {
-          if (err?.status === 401 || err?.status === 403) {
-            this.clearSession();
-          }
-        }
-      });
+    // Les versions précédentes rangeaient les jetons dans localStorage : on les efface
+    for (const key of ['comptascan_access_token', 'comptascan_refresh_token', 'comptascan_user']) {
+      localStorage.removeItem(key);
     }
+  }
+
+  /** Au démarrage : reprend la session existante grâce au cookie, sinon reste déconnecté. */
+  restoreSession(): Promise<void> {
+    return firstValueFrom(
+      this.http.post<TokenResponse>(`${environment.apiUrl}/api/auth/refresh`, {}, this.cookieMode).pipe(
+        tap(response => this.startSession(response)),
+        catchError(() => of(null))
+      )
+    ).then(() => undefined);
   }
 
   public get currentUserValue(): User | null {
@@ -41,7 +51,7 @@ export class AuthService {
   }
 
   public isAuthenticated(): boolean {
-    return !!this.getToken();
+    return !!this.accessToken;
   }
 
   public hasRole(roles: Role[] | Role): boolean {
@@ -54,11 +64,7 @@ export class AuthService {
   }
 
   public getToken(): string | null {
-    return localStorage.getItem(this.ACCESS_TOKEN_KEY);
-  }
-
-  public getRefreshToken(): string | null {
-    return localStorage.getItem(this.REFRESH_TOKEN_KEY);
+    return this.accessToken;
   }
 
   public getCabinetId(): string | null {
@@ -68,48 +74,41 @@ export class AuthService {
   login(email: string, password: string): Observable<TokenResponse> {
     return this.http.post<TokenResponse>(`${environment.apiUrl}/api/auth/login`, {
       email,
-      mot_de_passe: password,
-      password: password
-    }).pipe(
+      password
+    }, this.cookieMode).pipe(
       tap(response => this.startSession(response, email))
     );
   }
 
-  /** Enregistre les jetons et l'utilisateur, puis complète le profil via /me */
-  private startSession(response: TokenResponse, email: string): void {
-    this.saveTokens(response.access_token, response.refresh_token);
+  /** Garde l'access token en mémoire et l'utilisateur, puis complète le profil via /me */
+  private startSession(response: TokenResponse, email = ''): void {
+    this.accessToken = response.access_token;
     const user: User = {
       id: response.user_id,
-      email,
+      email: email || this.currentUserValue?.email || '',
       cabinet_id: response.cabinet_id,
       role: response.role,
       statut: StatutCompte.ACTIF,
       created_at: new Date().toISOString()
     };
-    this.saveUser(user);
     this.currentUserSubject.next(user);
     this.fetchCurrentUser().subscribe({ error: () => undefined });
   }
 
   /**
-   * Rafraîchit les jetons. Les appels simultanés (plusieurs 401 en parallèle) partagent
-   * la même requête : le refresh token est à usage unique (rotation côté serveur).
+   * Rafraîchit l'access token (le cookie part tout seul). Les appels simultanés partagent la
+   * même requête : le refresh token est à usage unique (rotation côté serveur).
    */
   refreshToken(): Observable<TokenResponse> {
     if (this.refreshInFlight$) {
       return this.refreshInFlight$;
     }
-    const refreshToken = this.getRefreshToken();
-    if (!refreshToken) {
-      this.clearSession();
-      return throwError(() => new Error('No refresh token'));
-    }
 
-    this.refreshInFlight$ = this.http.post<TokenResponse>(`${environment.apiUrl}/api/auth/refresh`, {
-      refresh_token: refreshToken
-    }).pipe(
+    this.refreshInFlight$ = this.http.post<TokenResponse>(
+      `${environment.apiUrl}/api/auth/refresh`, {}, this.cookieMode
+    ).pipe(
       tap(response => {
-        this.saveTokens(response.access_token, response.refresh_token);
+        this.accessToken = response.access_token;
       }),
       catchError(err => {
         this.clearSession();
@@ -128,53 +127,26 @@ export class AuthService {
     return this.http.post<TokenResponse>(`${environment.apiUrl}/api/auth/activate`, {
       token,
       password
-    });
+    }, this.cookieMode);
   }
 
   fetchCurrentUser(): Observable<User> {
     return this.http.get<User>(`${environment.apiUrl}/api/auth/me`).pipe(
-      tap(user => {
-        this.saveUser(user);
-        this.currentUserSubject.next(user);
-      })
+      tap(user => this.currentUserSubject.next(user))
     );
   }
 
   logout(): void {
-    const refreshToken = this.getRefreshToken();
-    if (refreshToken) {
-      this.http.post(`${environment.apiUrl}/api/auth/logout`, { refresh_token: refreshToken })
-        .pipe(catchError(() => of(null)))
-        .subscribe();
-    }
+    // Révoque le refresh token côté serveur et efface le cookie
+    this.http.post(`${environment.apiUrl}/api/auth/logout`, {}, this.cookieMode)
+      .pipe(catchError(() => of(null)))
+      .subscribe();
     this.clearSession();
     this.router.navigate(['/auth/login']);
   }
 
-  private saveTokens(accessToken: string, refreshToken: string): void {
-    localStorage.setItem(this.ACCESS_TOKEN_KEY, accessToken);
-    localStorage.setItem(this.REFRESH_TOKEN_KEY, refreshToken);
-  }
-
-  private saveUser(user: User): void {
-    localStorage.setItem(this.USER_KEY, JSON.stringify(user));
-  }
-
-  private getStoredUser(): User | null {
-    const data = localStorage.getItem(this.USER_KEY);
-    if (!data) return null;
-    try {
-      return JSON.parse(data);
-    } catch {
-      return null;
-    }
-  }
-
   private clearSession(): void {
-    localStorage.removeItem(this.ACCESS_TOKEN_KEY);
-    localStorage.removeItem(this.REFRESH_TOKEN_KEY);
-    localStorage.removeItem(this.USER_KEY);
+    this.accessToken = null;
     this.currentUserSubject.next(null);
   }
 }
-

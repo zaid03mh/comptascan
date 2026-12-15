@@ -8,8 +8,11 @@ class FactureApi {
 
   FactureApi(this._client);
 
-  Future<List<Facture>> getFactures({String? statut}) async {
-    final queryParams = <String, dynamic>{};
+  /// Taille de page maximale acceptée par l'API (liste paginée côté serveur)
+  static const pageSize = 200;
+
+  Future<List<Facture>> getFactures({String? statut, int offset = 0}) async {
+    final queryParams = <String, dynamic>{'limit': pageSize, 'offset': offset};
     if (statut != null && statut.isNotEmpty) queryParams['statut'] = statut;
 
     final response = await _client.dio.get(

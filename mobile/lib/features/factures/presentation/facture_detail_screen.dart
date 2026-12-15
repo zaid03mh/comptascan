@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import '../../../core/theme/app_theme.dart';
-import '../domain/facture.dart';
 import '../../../shared/widgets/status_badge.dart';
 import 'facture_controller.dart';
 
@@ -140,7 +139,7 @@ class FactureDetailScreen extends ConsumerWidget {
                             color: AppTheme.textMain),
                       ),
                       const SizedBox(height: 16),
-                      _TimelineStep(
+                      const _TimelineStep(
                         title: '1. Document téléversé',
                         isCompleted: true,
                         isLast: false,

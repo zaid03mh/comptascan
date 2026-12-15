@@ -17,11 +17,16 @@ def cors_origins() -> list[str]:
 
 
 def add_cors(app: FastAPI) -> None:
-    """CORS restreint : les jetons passent dans l'en-tête Authorization, pas dans des cookies."""
+    """CORS restreint à des origines explicites (jamais « * »).
+
+    Les credentials sont autorisés pour le cookie HttpOnly du refresh token web (/api/auth),
+    utile seulement en développement (ng serve sur :4200) ; en production tout est same-origin.
+    """
     app.add_middleware(
         CORSMiddleware,
         allow_origins=cors_origins(),
-        allow_credentials=False,
+        allow_credentials=True,
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-        allow_headers=["Authorization", "Content-Type"],
+        allow_headers=["Authorization", "Content-Type", "X-Auth-Mode"],
+        expose_headers=["X-Total-Count"],
     )

@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/theme/app_theme.dart';
-import '../domain/facture.dart';
 import '../../../shared/widgets/facture_card.dart';
 import '../../../shared/widgets/empty_state.dart';
 import 'facture_controller.dart';

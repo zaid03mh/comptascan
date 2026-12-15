@@ -80,12 +80,15 @@ async def upload_facture(
 )
 async def list_factures(
     current_user: CurrentUser,
+    response: Response,
     facture_service: Annotated[FactureService, Depends(get_facture_service)],
     client_id: uuid.UUID | None = Query(None, description="Filtrer par client (comptable uniquement)"),
     statut: StatutFacture | None = Query(None, description="Filtrer par statut"),
     start_date: date | None = Query(None, description="Date début"),
     end_date: date | None = Query(None, description="Date fin"),
     search: str | None = Query(None, description="Recherche par nom fournisseur"),
+    limit: int = Query(50, ge=1, le=200, description="Taille de la page"),
+    offset: int = Query(0, ge=0, description="Nombre de factures à sauter"),
 ) -> Sequence[FactureListItem]:
     cabinet_id = uuid.UUID(current_user.cabinet_id)
 
@@ -95,15 +98,32 @@ async def list_factures(
     else:
         target_client_id = client_id
 
-    factures = await facture_service.list_factures(
+    factures, total = await facture_service.list_factures(
         cabinet_id=cabinet_id,
         client_id=target_client_id,
         statut=statut,
         start_date=start_date,
         end_date=end_date,
         search=search,
+        limit=limit,
+        offset=offset,
     )
+    # Nombre total de factures (toutes pages) pour la pagination côté front
+    response.headers["X-Total-Count"] = str(total)
     return [FactureListItem.model_validate(f) for f in factures]
+
+
+@router.get(
+    "/stats",
+    summary="Compteurs du tableau de bord (par statut, total validé, reçues aujourd'hui)",
+    dependencies=[require_role(Role.ADMIN_CABINET, Role.COMPTABLE, Role.CLIENT)],
+)
+async def factures_stats(
+    current_user: CurrentUser,
+    facture_service: Annotated[FactureService, Depends(get_facture_service)],
+) -> dict:
+    client_id = uuid.UUID(current_user.sub) if current_user.role == Role.CLIENT else None
+    return await facture_service.stats(uuid.UUID(current_user.cabinet_id), client_id)
 
 
 @router.get(

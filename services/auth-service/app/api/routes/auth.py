@@ -20,7 +20,8 @@ from app.schemas.auth import (
 from app.schemas.user import UserRead
 from app.services.auth_service import AuthService
 from app.core.login_throttle import login_throttle
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from app.core import refresh_cookie
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from shared.security import Role, require_role
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -34,6 +35,7 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 async def login(
     data: LoginRequest,
     request: Request,
+    response: Response,
     auth_service: Annotated[AuthService, Depends(get_auth_service)],
 ) -> TokenResponse:
     """Authentifie un utilisateur et retourne un access_token JWT RS256 et un refresh_token.
@@ -45,13 +47,13 @@ async def login(
     ip = request.headers.get("x-real-ip") or (request.client.host if request.client else None)
     login_throttle.check(email, ip)
     try:
-        response = await auth_service.login(data)
+        tokens = await auth_service.login(data)
     except HTTPException as exc:
         if exc.status_code == status.HTTP_401_UNAUTHORIZED:
             login_throttle.record_failure(email, ip)
         raise
     login_throttle.record_success(email)
-    return response
+    return refresh_cookie.deliver(request, response, tokens)
 
 
 @router.post(
@@ -60,11 +62,24 @@ async def login(
     summary="Rafraîchissement des tokens",
 )
 async def refresh(
-    data: RefreshTokenRequest,
+    request: Request,
+    response: Response,
     auth_service: Annotated[AuthService, Depends(get_auth_service)],
+    data: RefreshTokenRequest | None = None,
 ) -> TokenResponse:
-    """Renouvelle l'access token à partir d'un refresh token valide (avec rotation du refresh token)."""
-    return await auth_service.refresh(data)
+    """Renouvelle l'access token à partir d'un refresh token valide (avec rotation du refresh token).
+
+    Le refresh token vient du corps (mobile) ou du cookie HttpOnly (web).
+    """
+    token = refresh_cookie.read(request, data.refresh_token if data else None)
+    if not token:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Session expirée")
+    try:
+        tokens = await auth_service.refresh(RefreshTokenRequest(refresh_token=token))
+    except HTTPException:
+        refresh_cookie.clear(response)
+        raise
+    return refresh_cookie.deliver(request, response, tokens)
 
 
 @router.post(
@@ -74,10 +89,12 @@ async def refresh(
 )
 async def activate(
     data: ActivateAccountRequest,
+    request: Request,
+    response: Response,
     auth_service: Annotated[AuthService, Depends(get_auth_service)],
 ) -> TokenResponse:
     """Active le compte d'un client invité avec son token d'invitation et définit son mot de passe."""
-    return await auth_service.activate_account(data)
+    return refresh_cookie.deliver(request, response, await auth_service.activate_account(data))
 
 
 @router.post(
@@ -86,11 +103,16 @@ async def activate(
     summary="Déconnexion",
 )
 async def logout(
-    data: LogoutRequest,
+    request: Request,
+    response: Response,
     auth_service: Annotated[AuthService, Depends(get_auth_service)],
+    data: LogoutRequest | None = None,
 ) -> MessageResponse:
-    """Révoque le refresh token actif."""
-    await auth_service.logout(data)
+    """Révoque le refresh token actif (corps ou cookie) et efface le cookie."""
+    token = refresh_cookie.read(request, data.refresh_token if data else None)
+    if token:
+        await auth_service.logout(LogoutRequest(refresh_token=token))
+    refresh_cookie.clear(response)
     return MessageResponse(message="Déconnexion réussie")
 
 

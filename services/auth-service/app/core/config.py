@@ -48,6 +48,8 @@ class Settings(BaseSettings):
     JWT_ALGORITHM: str = "RS256"
     JWT_ACCESS_TOKEN_EXPIRE_MINUTES: int = 15
     JWT_REFRESH_TOKEN_EXPIRE_DAYS: int = 7
+    # Cookie du refresh token pour le web (HttpOnly : illisible par JavaScript, donc par une XSS)
+    REFRESH_COOKIE_SECURE: bool = True
     INVITATION_TOKEN_EXPIRE_DAYS: int = 7
 
     # Service info

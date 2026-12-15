@@ -176,15 +176,17 @@ class FactureService:
         start_date: date | None = None,
         end_date: date | None = None,
         search: str | None = None,
-    ) -> Sequence[Facture]:
-        return await self.facture_repo.list_factures(
-            cabinet_id=cabinet_id,
-            client_id=client_id,
-            statut=statut,
-            start_date=start_date,
-            end_date=end_date,
-            search=search,
-        )
+        limit: int | None = None,
+        offset: int = 0,
+    ) -> tuple[Sequence[Facture], int]:
+        """Une page de factures et le nombre total correspondant aux filtres."""
+        filters = dict(client_id=client_id, statut=statut, start_date=start_date, end_date=end_date, search=search)
+        factures = await self.facture_repo.list_factures(cabinet_id=cabinet_id, limit=limit, offset=offset, **filters)
+        total = await self.facture_repo.count_factures(cabinet_id, **filters)
+        return factures, total
+
+    async def stats(self, cabinet_id: uuid.UUID, client_id: uuid.UUID | None = None) -> dict:
+        return await self.facture_repo.stats(cabinet_id, client_id)
 
     async def correct_facture(
         self,

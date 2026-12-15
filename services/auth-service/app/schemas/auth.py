@@ -25,7 +25,8 @@ class TokenResponse(BaseModel):
 
 
 class RefreshTokenRequest(BaseModel):
-    refresh_token: str = Field(min_length=1)
+    # Absent pour le web : le refresh token est alors lu dans le cookie HttpOnly
+    refresh_token: str | None = Field(default=None, min_length=1)
 
 
 class ActivateAccountRequest(BaseModel):
@@ -57,7 +58,7 @@ class InvitationResponse(BaseModel):
 
 
 class LogoutRequest(BaseModel):
-    refresh_token: str = Field(min_length=1)
+    refresh_token: str | None = Field(default=None, min_length=1)
 
 
 class MessageResponse(BaseModel):

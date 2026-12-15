@@ -1,6 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
-import { Observable } from 'rxjs';
+import { Observable, map } from 'rxjs';
 import { environment } from '../../../environments/environment';
 
 @Injectable({
@@ -12,6 +12,16 @@ export class ApiService {
 
   get<T>(endpoint: string, params?: object): Observable<T> {
     return this.http.get<T>(`${this.baseUrl}${endpoint}`, { params: this.toParams(params) });
+  }
+
+  /** Liste paginée : les éléments et le total (en-tête X-Total-Count) */
+  getPage<T>(endpoint: string, params?: object): Observable<{ items: T[]; total: number }> {
+    return this.http.get<T[]>(`${this.baseUrl}${endpoint}`, { params: this.toParams(params), observe: 'response' }).pipe(
+      map(res => ({
+        items: res.body ?? [],
+        total: Number(res.headers.get('X-Total-Count') ?? res.body?.length ?? 0)
+      }))
+    );
   }
 
   post<T>(endpoint: string, body: any): Observable<T> {

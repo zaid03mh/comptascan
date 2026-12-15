@@ -38,7 +38,7 @@ import { MontantPipe } from '../../shared/pipes/montant.pipe';
       <div class="filter-panel">
         <div class="filter-group">
           <label class="filter-label">Dossier Client</label>
-          <select [(ngModel)]="selectedClientId" (change)="loadFactures()" class="select-control">
+          <select [(ngModel)]="selectedClientId" (change)="applyFilters()" class="select-control">
             <option value="">Tous les clients</option>
             <option *ngFor="let c of clients" [value]="c.id">{{ c.nom }}</option>
           </select>
@@ -46,7 +46,7 @@ import { MontantPipe } from '../../shared/pipes/montant.pipe';
 
         <div class="filter-group">
           <label class="filter-label">Statut de la pièce</label>
-          <select [(ngModel)]="selectedStatut" (change)="loadFactures()" class="select-control">
+          <select [(ngModel)]="selectedStatut" (change)="applyFilters()" class="select-control">
             <option value="">Tous les statuts</option>
             <option [value]="StatutFacture.A_VALIDER">À valider</option>
             <option [value]="StatutFacture.VALIDEE">Validée</option>
@@ -59,12 +59,12 @@ import { MontantPipe } from '../../shared/pipes/montant.pipe';
 
         <div class="filter-group">
           <label class="filter-label">Date début</label>
-          <input type="date" [(ngModel)]="dateDebut" (change)="loadFactures()" class="date-control" />
+          <input type="date" [(ngModel)]="dateDebut" (change)="applyFilters()" class="date-control" />
         </div>
 
         <div class="filter-group">
           <label class="filter-label">Date fin</label>
-          <input type="date" [(ngModel)]="dateFin" (change)="loadFactures()" class="date-control" />
+          <input type="date" [(ngModel)]="dateFin" (change)="applyFilters()" class="date-control" />
         </div>
 
         <div class="filter-group filter-actions">
@@ -138,11 +138,25 @@ import { MontantPipe } from '../../shared/pipes/montant.pipe';
               </tr>
             </tbody>
           </table>
+          <div class="pagination" *ngIf="total > pageSize">
+            <span>{{ offset + 1 }}–{{ offset + factures.length }} sur {{ total }}</span>
+            <button class="btn btn-sm btn-secondary" (click)="goToPage(-1)" [disabled]="offset === 0">Précédent</button>
+            <button class="btn btn-sm btn-secondary" (click)="goToPage(1)" [disabled]="offset + pageSize >= total">Suivant</button>
+          </div>
         </div>
       </div>
     </div>
   `,
   styles: [`
+    .pagination {
+      display: flex;
+      justify-content: flex-end;
+      align-items: center;
+      gap: 8px;
+      padding: 12px 16px;
+      font-size: 0.85rem;
+      color: var(--color-text-secondary, inherit);
+    }
     .factures-page {
       display: flex;
       flex-direction: column;
@@ -284,6 +298,9 @@ export class FactureListComponent implements OnInit {
 
   public StatutFacture = StatutFacture;
   public factures: FactureListItem[] = [];
+  public readonly pageSize = 50;
+  public offset = 0;
+  public total = 0;
   public clients: Client[] = [];
   public clientsMap: Map<string, string> = new Map();
   public isLoading = true;
@@ -321,12 +338,15 @@ export class FactureListComponent implements OnInit {
       client_id: this.selectedClientId || undefined,
       statut: (this.selectedStatut as StatutFacture) || undefined,
       start_date: this.dateDebut || undefined,
-      end_date: this.dateFin || undefined
+      end_date: this.dateFin || undefined,
+      limit: this.pageSize,
+      offset: this.offset
     };
 
-    this.facturesService.getFactures(params).subscribe({
-      next: (data) => {
-        this.factures = data;
+    this.facturesService.getFacturesPage(params).subscribe({
+      next: ({ items, total }) => {
+        this.factures = items;
+        this.total = total;
         this.isLoading = false;
       },
       error: () => {
@@ -335,7 +355,19 @@ export class FactureListComponent implements OnInit {
     });
   }
 
+  /** Un filtre modifié repart de la première page */
+  applyFilters(): void {
+    this.offset = 0;
+    this.loadFactures();
+  }
+
+  goToPage(direction: 1 | -1): void {
+    this.offset = Math.max(0, this.offset + direction * this.pageSize);
+    this.loadFactures();
+  }
+
   resetFilters(): void {
+    this.offset = 0;
     this.selectedClientId = '';
     this.selectedStatut = '';
     this.dateDebut = '';

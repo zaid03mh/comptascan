@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import date
+from datetime import date, datetime, timezone
 from typing import Sequence
 
 from app.models.audit_log import AuditLog
@@ -63,6 +63,29 @@ class FactureRepository:
         result = await self.session.execute(self._scope(stmt))
         return result.scalar_one_or_none()
 
+    def _filtered(
+        self,
+        stmt,
+        cabinet_id: uuid.UUID,
+        client_id: uuid.UUID | None = None,
+        statut: StatutFacture | None = None,
+        start_date: date | None = None,
+        end_date: date | None = None,
+        search: str | None = None,
+    ):
+        stmt = stmt.where(Facture.cabinet_id == cabinet_id)
+        if client_id is not None:
+            stmt = stmt.where(Facture.client_id == client_id)
+        if statut is not None:
+            stmt = stmt.where(Facture.statut == statut)
+        if start_date is not None:
+            stmt = stmt.where(Facture.date_facture >= start_date)
+        if end_date is not None:
+            stmt = stmt.where(Facture.date_facture <= end_date)
+        if search:
+            stmt = stmt.where(Facture.fournisseur.ilike(f"%{search}%"))
+        return self._scope(stmt)
+
     async def list_factures(
         self,
         cabinet_id: uuid.UUID,
@@ -71,23 +94,52 @@ class FactureRepository:
         start_date: date | None = None,
         end_date: date | None = None,
         search: str | None = None,
+        limit: int | None = None,
+        offset: int = 0,
     ) -> Sequence[Facture]:
-        query = select(Facture).where(Facture.cabinet_id == cabinet_id)
-
-        if client_id is not None:
-            query = query.where(Facture.client_id == client_id)
-        if statut is not None:
-            query = query.where(Facture.statut == statut)
-        if start_date is not None:
-            query = query.where(Facture.date_facture >= start_date)
-        if end_date is not None:
-            query = query.where(Facture.date_facture <= end_date)
-        if search:
-            query = query.where(Facture.fournisseur.ilike(f"%{search}%"))
-
-        query = self._scope(query).order_by(desc(Facture.created_at))
+        """Factures filtrées, les plus récentes d'abord ; ``limit`` None = toutes (exports)."""
+        query = self._filtered(
+            select(Facture), cabinet_id, client_id, statut, start_date, end_date, search
+        ).order_by(desc(Facture.created_at), desc(Facture.id))
+        if limit is not None:
+            query = query.limit(limit).offset(offset)
         result = await self.session.execute(query)
         return result.scalars().all()
+
+    async def count_factures(self, cabinet_id: uuid.UUID, **filters) -> int:
+        stmt = self._filtered(select(func.count(Facture.id)), cabinet_id, **filters)
+        return (await self.session.execute(stmt)).scalar_one()
+
+    async def stats(self, cabinet_id: uuid.UUID, client_id: uuid.UUID | None = None) -> dict:
+        """Compteurs du tableau de bord, calculés en base (indépendants de la pagination)."""
+        par_statut = dict(
+            (
+                await self.session.execute(
+                    self._filtered(select(Facture.statut, func.count(Facture.id)), cabinet_id, client_id)
+                    .group_by(Facture.statut)
+                )
+            ).all()
+        )
+        total_valide = (
+            await self.session.execute(
+                self._filtered(
+                    select(func.coalesce(func.sum(Facture.montant_ttc), 0.0)),
+                    cabinet_id, client_id, statut=StatutFacture.VALIDEE,
+                )
+            )
+        ).scalar_one()
+        debut_jour = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
+        aujourdhui = (
+            await self.session.execute(
+                self._filtered(select(func.count(Facture.id)), cabinet_id, client_id)
+                .where(Facture.created_at >= debut_jour)
+            )
+        ).scalar_one()
+        return {
+            "par_statut": {str(k.value if hasattr(k, "value") else k): v for k, v in par_statut.items()},
+            "total_ttc_valide": round(float(total_valide), 2),
+            "recues_aujourdhui": aujourdhui,
+        }
 
     async def create(self, facture: Facture) -> Facture:
         self.session.add(facture)

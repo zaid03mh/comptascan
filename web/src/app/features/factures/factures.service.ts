@@ -15,6 +15,15 @@ export interface FactureFilters {
   start_date?: string;
   end_date?: string;
   search?: string;
+  limit?: number;
+  offset?: number;
+}
+
+/** Compteurs calculés côté serveur (indépendants de la pagination) */
+export interface FactureStats {
+  par_statut: Partial<Record<StatutFacture, number>>;
+  total_ttc_valide: number;
+  recues_aujourdhui: number;
 }
 
 @Injectable({
@@ -25,6 +34,14 @@ export class FacturesService {
 
   getFactures(params?: FactureFilters): Observable<any[]> {
     return this.api.get<any[]>('/api/factures', params);
+  }
+
+  getFacturesPage(params: FactureFilters): Observable<{ items: any[]; total: number }> {
+    return this.api.getPage<any>('/api/factures', params);
+  }
+
+  getStats(): Observable<FactureStats> {
+    return this.api.get<FactureStats>('/api/factures/stats');
   }
 
   getFactureById(id: string): Observable<Facture> {

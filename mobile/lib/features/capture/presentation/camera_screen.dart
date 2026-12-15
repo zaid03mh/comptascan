@@ -63,8 +63,9 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
   }
 
   Future<void> _takePicture() async {
-    if (_cameraController == null || !_cameraController!.value.isInitialized)
+    if (_cameraController == null || !_cameraController!.value.isInitialized) {
       return;
+    }
 
     try {
       final xFile = await _cameraController!.takePicture();
