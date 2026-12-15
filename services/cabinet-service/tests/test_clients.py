@@ -23,7 +23,7 @@ async def test_create_and_get_client(
         json={
             "cabinet_id": str(sample_cabinet.id),
             "nom": "Nova Ingénierie SA",
-            "siren": "552081317",
+            "ice": "000000000000001",
             "forme_juridique": "SA",
             "email_contact": "compta@nova-ingenierie.fr",
             "telephone": "0142685500",
@@ -44,7 +44,7 @@ async def test_create_and_get_client(
         headers=comptable_auth_headers,
     )
     assert get_resp.status_code == 200
-    assert get_resp.json()["siren"] == "552081317"
+    assert get_resp.json()["ice"] == "000000000000001"
 
 
 @pytest.mark.asyncio
@@ -58,7 +58,7 @@ async def test_list_clients_filtering(
         json={
             "cabinet_id": str(sample_cabinet.id),
             "nom": "Client Actif SAS",
-            "siren": "111222333",
+            "ice": "000000000000002",
             "email_contact": "actif@sas.fr",
         },
     )
@@ -70,7 +70,7 @@ async def test_list_clients_filtering(
         json={
             "cabinet_id": str(sample_cabinet.id),
             "nom": "Client Suspendu SARL",
-            "siren": "444555666",
+            "ice": "000000000000003",
             "email_contact": "suspendu@sarl.fr",
         },
     )
@@ -129,7 +129,7 @@ async def test_cross_cabinet_isolation(
         json={
             "cabinet_id": str(sample_cabinet.id),
             "nom": "Entreprise Protégée",
-            "siren": "999888777",
+            "ice": "000000000000004",
             "email_contact": "contact@protegee.fr",
         },
     )
@@ -146,3 +146,21 @@ async def test_cross_cabinet_isolation(
     )
     assert forbidden_resp.status_code == 404
 
+
+
+@pytest.mark.asyncio
+async def test_client_ice_must_have_15_digits(
+    client: AsyncClient, sample_cabinet: Cabinet, comptable_auth_headers: dict[str, str]
+):
+    base = {"cabinet_id": str(sample_cabinet.id), "nom": "Atlas SARL", "email_contact": "atlas@sarl.ma"}
+    bad = await client.post("/api/clients", headers=comptable_auth_headers, json={**base, "ice": "552081317"})
+    assert bad.status_code == 422
+
+    ok = await client.post(
+        "/api/clients",
+        headers=comptable_auth_headers,
+        json={**base, "ice": "001 525 487 000 012", "identifiant_fiscal": "40123456", "registre_commerce": "RC 12345 Casablanca"},
+    )
+    assert ok.status_code == 201
+    assert ok.json()["ice"] == "001525487000012"
+    assert ok.json()["identifiant_fiscal"] == "40123456"

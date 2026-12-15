@@ -1,3 +1,4 @@
+import '../../../core/utils/money.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -48,10 +49,6 @@ class FactureDetailScreen extends ConsumerWidget {
           final dateFormat = DateFormat('dd/MM/yyyy HH:mm', 'fr_FR');
           final formattedReception = dateFormat.format(facture.dateReception);
 
-          final ttcFormat = NumberFormat.currency(
-            locale: 'fr_FR',
-            symbol: ext?.devise == 'EUR' ? '€' : ext?.devise ?? '€',
-          );
 
           return SingleChildScrollView(
             padding: const EdgeInsets.all(20.0),
@@ -185,19 +182,19 @@ class FactureDetailScreen extends ConsumerWidget {
                       _AmountRow(
                           label: 'Total HT',
                           value: ext?.montantHt != null
-                              ? ttcFormat.format(ext!.montantHt)
+                              ? formatMontant(ext!.montantHt, ext.devise)
                               : '-'),
                       const Divider(height: 20, color: AppTheme.border),
                       _AmountRow(
                           label: 'Montant TVA',
                           value: ext?.montantTva != null
-                              ? ttcFormat.format(ext!.montantTva)
+                              ? formatMontant(ext!.montantTva, ext.devise)
                               : '-'),
                       const Divider(height: 20, color: AppTheme.border),
                       _AmountRow(
                         label: 'Total TTC',
                         value: ext?.montantTtc != null
-                            ? ttcFormat.format(ext!.montantTtc)
+                            ? formatMontant(ext!.montantTtc, ext.devise)
                             : '-',
                         isBold: true,
                       ),

@@ -5,6 +5,28 @@ from __future__ import annotations
 from app.schemas import ExtractedInvoiceData
 
 
+# Taux de TVA en vigueur au Maroc (Code général des impôts) : normal, réduits, exonéré
+TAUX_TVA_MAROC = (20.0, 14.0, 10.0, 7.0, 0.0)
+
+# Écritures courantes du dirham sur les tickets et factures
+_ALIAS_DEVISE = {"DH": "MAD", "DHS": "MAD", "DIRHAM": "MAD", "DIRHAMS": "MAD", "MAD": "MAD"}
+
+
+def normalize_devise(devise: str | None) -> str:
+    """Code ISO de la devise ; le dirham (DH, Dhs…) devient MAD, MAD par défaut."""
+    if not devise or not devise.strip():
+        return "MAD"
+    code = devise.strip().upper().rstrip(".")
+    return _ALIAS_DEVISE.get(code, code[:10])
+
+
+def taux_tva_conformes(data: ExtractedInvoiceData) -> bool:
+    """Chaque taux de TVA lu sur les lignes est-il un taux marocain légal ?"""
+    return all(
+        any(abs(ligne.taux_tva - taux) < 0.05 for taux in TAUX_TVA_MAROC) for ligne in data.lignes
+    )
+
+
 def validate_accounting_math(
     montant_ht: float | None,
     montant_tva: float | None,
@@ -49,6 +71,10 @@ def compute_confidence_score(
     if data.lignes and len(data.lignes) > 0:
         score += 0.10
 
+    # Un taux de TVA hors barème marocain signale une lecture probablement erronée
+    if not data.taux_tva_conformes:
+        score -= 0.10
+
     # 6. Pondération par la qualité de l'OCR amont
     ocr_factor = max(0.5, min(1.0, ocr_confidence))
     final_score = round(score * ocr_factor, 2)
@@ -66,6 +92,9 @@ def validate_and_enrich_extraction(
         data.montant_tva = round(data.montant_ttc - data.montant_ht, 2)
     elif data.montant_ttc is not None and data.montant_tva is not None and data.montant_ht is None:
         data.montant_ht = round(data.montant_ttc - data.montant_tva, 2)
+
+    data.devise = normalize_devise(data.devise)
+    data.taux_tva_conformes = taux_tva_conformes(data)
 
     data.is_valid_math = validate_accounting_math(
         montant_ht=data.montant_ht,

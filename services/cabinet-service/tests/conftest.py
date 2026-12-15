@@ -126,7 +126,7 @@ async def sample_cabinet(db_session: AsyncSession) -> Cabinet:
     cab = Cabinet(
         id=uuid.uuid4(),
         nom="Cabinet Expertise Fiduciaire",
-        siren="123456789",
+        ice="001234567000089",
         email="contact@expertise-fiduciaire.fr",
         telephone="0140203040",
         ville="Paris",

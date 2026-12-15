@@ -36,7 +36,7 @@ import { ConfirmDialogComponent } from '../../shared/components/confirm-dialog/c
             type="text"
             [(ngModel)]="searchQuery"
             (ngModelChange)="applyFilter()"
-            placeholder="Rechercher par société, SIREN ou email..."
+            placeholder="Rechercher par société, ICE ou email..."
           />
         </div>
 
@@ -84,7 +84,7 @@ import { ConfirmDialogComponent } from '../../shared/components/confirm-dialog/c
           <table class="table">
             <thead>
               <tr>
-                <th>Entreprise & SIREN</th>
+                <th>Entreprise & ICE</th>
                 <th>Contact</th>
                 <th>Date de création</th>
                 <th>Statut d'accès</th>
@@ -95,7 +95,7 @@ import { ConfirmDialogComponent } from '../../shared/components/confirm-dialog/c
               <tr *ngFor="let client of filteredClients">
                 <td>
                   <div class="client-name">{{ client.nom }}</div>
-                  <div class="client-siren">SIREN : {{ client.siren || 'Non renseigné' }}</div>
+                  <div class="client-siren">ICE : {{ client.ice || 'Non renseigné' }}</div>
                 </td>
                 <td>
                   <div class="client-email">{{ client.email_contact }}</div>
@@ -346,7 +346,7 @@ export class ClientListComponent implements OnInit {
       const q = this.searchQuery.toLowerCase();
       result = result.filter(c =>
         c.nom.toLowerCase().includes(q) ||
-        (c.siren && c.siren.includes(q)) ||
+        (c.ice && c.ice.includes(q)) ||
         c.email_contact.toLowerCase().includes(q)
       );
     }

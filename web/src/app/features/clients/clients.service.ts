@@ -1,5 +1,5 @@
 import { Injectable, inject } from '@angular/core';
-import { Observable, map, of, switchMap, catchError } from 'rxjs';
+import { Observable, map, switchMap } from 'rxjs';
 import { ApiService } from '../../core/services/api.service';
 import { Client, ClientCreatePayload, ClientUpdatePayload, StatutAcces } from '../../core/models/client.model';
 import { InvitationResponse } from '../../core/models/cabinet.model';
@@ -16,72 +16,12 @@ export interface ClientCreationResult {
 export class ClientsService {
   private api = inject(ApiService);
 
-  private demoClients: Client[] = [
-    {
-      id: 'cli-00000000-0000-0000-0000-000000000001',
-      cabinet_id: 'cab-00000000-0000-0000-0000-000000000001',
-      nom: 'SAS Boulangerie Saint-Honoré',
-      siren: '847921004',
-      email_contact: 'dirigeant@boulangerie-sthonore.fr',
-      telephone: '+33 6 12 34 56 78',
-      statut: StatutAcces.ACTIF,
-      created_at: new Date(Date.now() - 30 * 86400000).toISOString(),
-      updated_at: new Date(Date.now() - 30 * 86400000).toISOString()
-    },
-    {
-      id: 'cli-00000000-0000-0000-0000-000000000002',
-      cabinet_id: 'cab-00000000-0000-0000-0000-000000000001',
-      nom: 'SARL Menuiserie Dubois',
-      siren: '512398741',
-      email_contact: 'pierre@menuiseriedubois.fr',
-      telephone: '+33 6 98 76 54 32',
-      statut: StatutAcces.ACTIF,
-      created_at: new Date(Date.now() - 15 * 86400000).toISOString(),
-      updated_at: new Date(Date.now() - 15 * 86400000).toISOString()
-    },
-    {
-      id: 'cli-00000000-0000-0000-0000-000000000003',
-      cabinet_id: 'cab-00000000-0000-0000-0000-000000000001',
-      nom: 'SAS Transport Rapide Express',
-      siren: '914582103',
-      email_contact: 'contact@trans-express.fr',
-      telephone: '+33 1 45 67 89 10',
-      statut: StatutAcces.SUSPENDU,
-      created_at: new Date(Date.now() - 60 * 86400000).toISOString(),
-      updated_at: new Date(Date.now() - 60 * 86400000).toISOString()
-    },
-    {
-      id: 'cli-00000000-0000-0000-0000-000000000004',
-      cabinet_id: 'cab-00000000-0000-0000-0000-000000000001',
-      nom: 'EURL Fleuriste Des Lys',
-      siren: '789456123',
-      email_contact: 'claire@fleuristedeslys.fr',
-      telephone: '+33 4 78 90 12 34',
-      statut: StatutAcces.ACTIF,
-      created_at: new Date(Date.now() - 5 * 86400000).toISOString(),
-      updated_at: new Date(Date.now() - 5 * 86400000).toISOString()
-    }
-  ];
-
   getClients(params?: { statut?: StatutAcces; comptable_id?: string }): Observable<Client[]> {
-    return this.api.get<Client[]>('/api/clients', params).pipe(
-      catchError(() => {
-        let list = this.demoClients;
-        if (params?.statut) {
-          list = list.filter(c => c.statut === params.statut);
-        }
-        return of(list);
-      })
-    );
+    return this.api.get<Client[]>('/api/clients', params);
   }
 
   getClientById(id: string): Observable<Client> {
-    return this.api.get<Client>(`/api/clients/${id}`).pipe(
-      catchError(() => {
-        const found = this.demoClients.find(c => c.id === id) || this.demoClients[0];
-        return of(found);
-      })
-    );
+    return this.api.get<Client>(`/api/clients/${id}`);
   }
 
   /**

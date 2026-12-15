@@ -32,7 +32,9 @@ def main() -> None:
     cab = sub.add_parser("create-cabinet", help="Créer un cabinet comptable")
     cab.add_argument("--nom", required=True)
     cab.add_argument("--email", required=True)
-    cab.add_argument("--siren")
+    cab.add_argument("--ice", help="ICE, 15 chiffres")
+    cab.add_argument("--identifiant-fiscal")
+    cab.add_argument("--registre-commerce")
     cab.add_argument("--telephone")
     cab.add_argument("--adresse")
     cab.add_argument("--code-postal")
@@ -42,7 +44,9 @@ def main() -> None:
     data = CabinetCreate(
         nom=args.nom,
         email=args.email,
-        siren=args.siren,
+        ice=args.ice,
+        identifiant_fiscal=args.identifiant_fiscal,
+        registre_commerce=args.registre_commerce,
         telephone=args.telephone,
         adresse=args.adresse,
         code_postal=args.code_postal,

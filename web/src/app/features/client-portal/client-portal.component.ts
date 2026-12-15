@@ -151,7 +151,7 @@ import { EmptyStateComponent } from '../../shared/components/empty-state/empty-s
                   <td>{{ f.numero_facture || '-' }}</td>
                   <td>
                     <span class="amount-ttc">
-                      {{ f.montant_ttc ? (f.montant_ttc | currency:'EUR':'symbol':'1.2-2':'fr') : '-' }}
+                      {{ f.montant_ttc ? (f.montant_ttc | currency:(f.devise || 'MAD'):'symbol-narrow':'1.2-2':'fr') : '-' }}
                     </span>
                   </td>
                   <td>
@@ -523,7 +523,7 @@ export class ClientPortalComponent implements OnInit {
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
         fournisseur: 'Détection en cours...',
-        devise: 'EUR',
+        devise: 'MAD',
         extractions: [],
         lignes: []
       };

@@ -71,7 +71,7 @@ class Facture(Base):
     montant_ht: Mapped[float | None] = mapped_column(Float, nullable=True)
     montant_tva: Mapped[float | None] = mapped_column(Float, nullable=True)
     montant_ttc: Mapped[float | None] = mapped_column(Float, nullable=True)
-    devise: Mapped[str] = mapped_column(String(10), default="EUR", nullable=False)
+    devise: Mapped[str] = mapped_column(String(10), default="MAD", nullable=False)
     categorie: Mapped[str | None] = mapped_column(String(100), nullable=True)
     mode_paiement: Mapped[str | None] = mapped_column(String(50), nullable=True)
 

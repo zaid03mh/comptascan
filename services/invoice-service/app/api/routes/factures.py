@@ -193,7 +193,7 @@ async def validate_facture(
 async def export_factures(
     current_user: CurrentUser,
     facture_service: Annotated[FactureService, Depends(get_facture_service)],
-    format: str = Query("csv", description="csv ou json"),
+    format: str = Query("csv", description="csv, json ou journal (journal des achats PCGNM)"),
     client_id: uuid.UUID | None = Query(None),
     statut: StatutFacture | None = Query(None),
 ) -> Response:

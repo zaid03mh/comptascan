@@ -44,7 +44,7 @@ class FactureListItem(BaseModel):
     numero_facture: Optional[str] = None
     date_facture: Optional[date] = None
     montant_ttc: Optional[float] = None
-    devise: str = "EUR"
+    devise: str = "MAD"
     categorie: Optional[str] = None
     created_at: datetime
 
@@ -68,7 +68,7 @@ class FactureRead(BaseModel):
     montant_ht: Optional[float] = None
     montant_tva: Optional[float] = None
     montant_ttc: Optional[float] = None
-    devise: str = "EUR"
+    devise: str = "MAD"
     categorie: Optional[str] = None
     mode_paiement: Optional[str] = None
 
@@ -94,7 +94,7 @@ class FactureCorrectionRequest(BaseModel):
     montant_ht: Optional[float] = None
     montant_tva: Optional[float] = None
     montant_ttc: Optional[float] = None
-    devise: Optional[str] = "EUR"
+    devise: Optional[str] = "MAD"
     categorie: Optional[str] = None
     mode_paiement: Optional[str] = None
     lignes: Optional[List[LigneFactureSchema]] = None

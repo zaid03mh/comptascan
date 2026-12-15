@@ -58,7 +58,7 @@ class Extraction {
     this.montantHt,
     this.montantTva,
     this.montantTtc,
-    this.devise = 'EUR',
+    this.devise = 'MAD',
     this.categorie,
     this.confidenceScore,
     this.lignes = const [],
@@ -87,7 +87,7 @@ class Extraction {
       montantHt: _toDouble(json['montant_ht']),
       montantTva: _toDouble(json['montant_tva']),
       montantTtc: _toDouble(json['montant_ttc']),
-      devise: json['devise'] as String? ?? 'EUR',
+      devise: json['devise'] as String? ?? 'MAD',
       categorie: json['categorie'] as String?,
       confidenceScore: _toDouble(lastExtraction?['confidence_score']),
       lignes: rawLignes

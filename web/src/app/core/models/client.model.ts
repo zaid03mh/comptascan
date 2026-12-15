@@ -11,7 +11,9 @@ export interface Client {
   cabinet_id: string;
   comptable_affecte_id?: string | null;
   nom: string;
-  siren?: string | null;
+  ice?: string | null;
+  identifiant_fiscal?: string | null;
+  registre_commerce?: string | null;
   forme_juridique?: string | null;
   email_contact: string;
   telephone?: string | null;
@@ -28,7 +30,9 @@ export interface Client {
 export interface ClientCreatePayload {
   nom: string;
   email_contact: string;
-  siren?: string | null;
+  ice?: string | null;
+  identifiant_fiscal?: string | null;
+  registre_commerce?: string | null;
   telephone?: string | null;
   /** Compte utilisateur CLIENT créé par l'invitation (POST /api/auth/invite) */
   user_id?: string;
@@ -36,7 +40,9 @@ export interface ClientCreatePayload {
 
 export interface ClientUpdatePayload {
   nom?: string;
-  siren?: string | null;
+  ice?: string | null;
+  identifiant_fiscal?: string | null;
+  registre_commerce?: string | null;
   email_contact?: string;
   telephone?: string | null;
   comptable_affecte_id?: string | null;

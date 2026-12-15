@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import List, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class ExtractedLineItem(BaseModel):
@@ -22,9 +22,18 @@ class ExtractedInvoiceData(BaseModel):
     montant_ht: Optional[float] = Field(None, description="Montant total Hors Taxes")
     montant_tva: Optional[float] = Field(None, description="Montant total de la TVA")
     montant_ttc: Optional[float] = Field(None, description="Montant total TTC à payer")
-    devise: str = Field(default="EUR", description="Devise (ex: EUR, USD, CHF)")
+    devise: str = Field(default="MAD", description="Code ISO de la devise (MAD par défaut)")
     lignes: List[ExtractedLineItem] = Field(default_factory=list, description="Détail des lignes de facture")
     confidence_score: float = Field(default=0.0, description="Score de confiance global (0.0 à 1.0)")
-    is_valid_math: bool = Field(default=False, description="Vrai si HT + TVA = TTC à 0.05 EUR près")
+    is_valid_math: bool = Field(default=False, description="Vrai si HT + TVA = TTC à 0.05 près")
+    taux_tva_conformes: bool = Field(default=True, description="Vrai si chaque taux lu est un taux marocain légal")
     methode: str = Field(default="llm", description="'llm' (Ollama) ou 'heuristique' (repli regex)")
+
+    @field_validator("devise", mode="before")
+    @classmethod
+    def _devise(cls, value: object) -> str:
+        # Le LLM peut renvoyer null, « DH », « Dhs »… : toujours un code ISO, MAD par défaut
+        from app.validators import normalize_devise
+
+        return normalize_devise(value if isinstance(value, str) else None)
 

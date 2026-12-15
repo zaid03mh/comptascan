@@ -43,7 +43,10 @@ class Client(Base):
         index=True,
     )
     nom: Mapped[str] = mapped_column(String(200), nullable=False)
-    siren: Mapped[str | None] = mapped_column(String(9), nullable=True, index=True)
+    # Identifiants marocains : ICE (15 chiffres), identifiant fiscal (IF), registre du commerce (RC)
+    ice: Mapped[str | None] = mapped_column(String(15), nullable=True, index=True)
+    identifiant_fiscal: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    registre_commerce: Mapped[str | None] = mapped_column(String(50), nullable=True)
     forme_juridique: Mapped[str | None] = mapped_column(String(50), nullable=True)
     email_contact: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
     telephone: Mapped[str | None] = mapped_column(String(50), nullable=True)

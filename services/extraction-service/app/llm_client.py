@@ -18,6 +18,14 @@ logger = get_logger(__name__)
 HEURISTIC_MAX_CONFIDENCE = 0.5
 
 
+def _parse_amount(raw: str) -> float:
+    """« 1 234,50 » / « 1.234,50 » / « 1234.50 » → 1234.5 (séparateur décimal = dernier . ou ,)."""
+    cleaned = raw.replace("\u00a0", "").replace(" ", "")
+    decimal_sep = max(cleaned.rfind(","), cleaned.rfind("."))
+    integer = cleaned[:decimal_sep].replace(",", "").replace(".", "")
+    return float(f"{integer}.{cleaned[decimal_sep + 1:]}")
+
+
 class LLMExtractor:
     def __init__(self) -> None:
         self.provider = settings.LLM_PROVIDER.lower()
@@ -130,17 +138,19 @@ class LLMExtractor:
                 date_facture = iso_match.group(0)
 
         # Regex pour montants
-        ttc_match = re.search(r"(?:TOTAL\s*TTC|TTC|TOTAL\s*À\s*PAYER|NET\s*À\s*PAYER)\s*[:=]?\s*(\d+[.,]\d{2})", text, re.I)
+        # Montants marocains : « 1 234,50 », « 1.234,50 » ou « 1234.50 »
+        amount = r"(\d{1,3}(?:[ .\u00a0]\d{3})*[.,]\d{2}|\d+[.,]\d{2})"
+        ttc_match = re.search(r"(?:TOTAL\s*TTC|TTC|TOTAL\s*[ÀA]\s*PAYER|NET\s*[ÀA]\s*PAYER)\s*[:=]?\s*" + amount, text, re.I)
         if ttc_match:
-            montant_ttc = float(ttc_match.group(1).replace(",", "."))
+            montant_ttc = _parse_amount(ttc_match.group(1))
 
-        ht_match = re.search(r"(?:TOTAL\s*HT|HT|SOUS-TOTAL)\s*[:=]?\s*(\d+[.,]\d{2})", text, re.I)
+        ht_match = re.search(r"(?:TOTAL\s*HT|HT|SOUS-TOTAL)\s*[:=]?\s*" + amount, text, re.I)
         if ht_match:
-            montant_ht = float(ht_match.group(1).replace(",", "."))
+            montant_ht = _parse_amount(ht_match.group(1))
 
-        tva_match = re.search(r"(?:TVA|MONTANT\s*TVA)\s*(?:\d+%)?\s*[:=]?\s*(\d+[.,]\d{2})", text, re.I)
+        tva_match = re.search(r"(?:TVA|MONTANT\s*TVA)\s*(?:\d+(?:[.,]\d+)?\s*%)?\s*[:=]?\s*" + amount, text, re.I)
         if tva_match:
-            montant_tva = float(tva_match.group(1).replace(",", "."))
+            montant_tva = _parse_amount(tva_match.group(1))
 
         # Reconstitution mathématique si nécessaire
         if montant_ttc and montant_ht and not montant_tva:
@@ -168,6 +178,6 @@ class LLMExtractor:
             montant_ht=montant_ht,
             montant_tva=montant_tva,
             montant_ttc=montant_ttc,
-            devise="EUR",
+            devise="MAD",
             lignes=lignes,
         )

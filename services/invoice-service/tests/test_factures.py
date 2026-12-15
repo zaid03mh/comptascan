@@ -551,3 +551,28 @@ async def test_stuck_invoice_marked_failed_then_retried(
     assert response.json()["motif_echec"] is None
     events = (await db_session.execute(select(OutboxEvent))).scalars().all()
     assert [e.routing_key for e in events] == ["invoice.uploaded"]
+
+
+def test_journal_achats_pcgnm_balanced_and_validated_only():
+    from datetime import date
+
+    from app.services.export_service import ExportService
+
+    def facture(statut, categorie, ht, ttc):
+        return Facture(
+            id=uuid.uuid4(), cabinet_id=uuid.uuid4(), client_id=uuid.uuid4(), statut=statut,
+            storage_path="x", filename="x", mime_type="image/jpeg", fournisseur="Maroc Telecom",
+            numero_facture="F-12", date_facture=date(2026, 12, 1), montant_ht=ht,
+            montant_tva=round(ttc - ht, 2), montant_ttc=ttc, devise="MAD", categorie=categorie,
+        )
+
+    csv_text = ExportService.export_journal_achats([
+        facture(StatutFacture.VALIDEE, "Télécom", 399.0, 478.8),
+        facture(StatutFacture.A_VALIDER, None, 100.0, 120.0),
+    ])
+    rows = [r.split(";") for r in csv_text.strip().splitlines()[1:]]
+    assert [r[3] for r in rows] == ["6145", "34552", "4411"]
+    assert rows[0][1] == "01/12/2026"
+    debit = sum(float(r[5].replace(",", ".")) for r in rows if r[5])
+    credit = sum(float(r[6].replace(",", ".")) for r in rows if r[6])
+    assert round(debit, 2) == round(credit, 2) == 478.8

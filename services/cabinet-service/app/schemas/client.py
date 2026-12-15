@@ -6,6 +6,7 @@ import uuid
 from datetime import datetime
 
 from app.models.client import StatutClient
+from app.schemas.identifiants import ICE, IdentifiantFiscal
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 
@@ -13,7 +14,9 @@ class ClientBase(BaseModel):
     cabinet_id: uuid.UUID
     comptable_affecte_id: uuid.UUID | None = None
     nom: str = Field(..., description="Raison sociale de l'entreprise cliente")
-    siren: str | None = Field(None, min_length=9, max_length=9)
+    ice: ICE = None
+    identifiant_fiscal: IdentifiantFiscal = None
+    registre_commerce: str | None = None
     forme_juridique: str | None = None
     email_contact: EmailStr
     telephone: str | None = None
@@ -45,7 +48,9 @@ class ClientRead(ClientBase):
 class ClientUpdate(BaseModel):
     nom: str | None = None
     comptable_affecte_id: uuid.UUID | None = None
-    siren: str | None = None
+    ice: ICE = None
+    identifiant_fiscal: IdentifiantFiscal = None
+    registre_commerce: str | None = None
     forme_juridique: str | None = None
     email_contact: EmailStr | None = None
     telephone: str | None = None

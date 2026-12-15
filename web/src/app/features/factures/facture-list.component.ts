@@ -27,6 +27,10 @@ import { MontantPipe } from '../../shared/pipes/montant.pipe';
             <span class="material-icons-outlined">download</span>
             <span>Exporter en CSV</span>
           </button>
+          <button class="btn btn-primary" (click)="exportCSV('journal')" title="Factures validées, écritures au plan comptable marocain">
+            <span class="material-icons-outlined">menu_book</span>
+            <span>Journal des achats</span>
+          </button>
         </div>
       </div>
 
@@ -339,17 +343,17 @@ export class FactureListComponent implements OnInit {
     this.loadFactures();
   }
 
-  exportCSV(): void {
-    this.facturesService.downloadExport('csv', this.selectedClientId || undefined).subscribe({
+  exportCSV(format: 'csv' | 'journal' = 'csv'): void {
+    this.facturesService.downloadExport(format, this.selectedClientId || undefined).subscribe({
       next: blob => {
         const url = window.URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = `comptascan_export_${new Date().toISOString().slice(0, 10)}.csv`;
+        a.download = `comptascan_${format === 'journal' ? 'journal_achats' : 'export'}_${new Date().toISOString().slice(0, 10)}.csv`;
         a.click();
         setTimeout(() => window.URL.revokeObjectURL(url), 0);
       },
-      error: () => alert("L'export CSV a échoué. Réessayez dans un instant.")
+      error: () => alert("L'export a échoué. Réessayez dans un instant.")
     });
   }
 }

@@ -324,5 +324,7 @@ class FactureService:
         )
         if format_type.lower() == "json":
             return ExportService.export_json(factures), "application/json"
+        if format_type.lower() == "journal":
+            return ExportService.export_journal_achats(factures), "text/csv"
         return ExportService.export_csv(factures), "text/csv"
 

@@ -102,8 +102,8 @@ import { ConfirmDialogComponent } from '../../shared/components/confirm-dialog/c
                   <span *ngIf="confidenceScore === null">Pas encore d'extraction IA</span>
                   <span *ngIf="heuristicExtraction"> · lecture automatique sans IA, à vérifier champ par champ</span>
                 </div>
-                <div class="ai-desc" *ngIf="facture?.motif_echec" style="color: var(--color-danger)">
-                  {{ facture?.motif_echec }}
+                <div class="ai-desc" *ngIf="facture.motif_echec" style="color: var(--color-danger)">
+                  {{ facture.motif_echec }}
                 </div>
                 <div class="ai-desc">
                   {{ isArithmeticValid() ? 'Contrôle arithmétique validé : HT + TVA = TTC.' : 'Écart arithmétique détecté entre HT, TVA et TTC !' }}
@@ -621,7 +621,7 @@ export class FactureValidationComponent implements OnInit, OnDestroy {
     montant_ht: [null],
     montant_tva: [null],
     montant_ttc: [null],
-    devise: ['EUR'],
+    devise: ['MAD'],
     lignes: this.fb.array([])
   });
 

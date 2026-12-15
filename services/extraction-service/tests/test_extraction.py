@@ -161,3 +161,29 @@ async def test_deepseek_without_key_falls_back_to_heuristic():
     extractor.provider, extractor.api_key = "deepseek", None
     result = await extractor.extract_from_text("Fournisseur X\nTOTAL TTC: 12.00\n", ocr_confidence=0.9)
     assert result.methode == "heuristique"
+
+
+def test_moroccan_context_currency_vat_and_amounts():
+    from app.llm_client import _parse_amount
+    from app.schemas import ExtractedInvoiceData, ExtractedLineItem
+    from app.validators import validate_and_enrich_extraction
+
+    assert _parse_amount("1 234,50") == 1234.5
+    assert _parse_amount("1.234,50") == 1234.5
+    assert _parse_amount("399.00") == 399.0
+
+    ok = validate_and_enrich_extraction(ExtractedInvoiceData(
+        fournisseur="Maroc Telecom", numero="F1", date_facture="2026-12-01",
+        montant_ht=100.0, montant_tva=14.0, montant_ttc=114.0, devise="Dhs",
+        lignes=[ExtractedLineItem(description="x", prix_unitaire_ht=100.0, taux_tva=14.0, montant_ttc=114.0)],
+    ))
+    assert ok.devise == "MAD" and ok.taux_tva_conformes
+
+    # 5,5 % est un taux français : signalé et pénalisé
+    fr = validate_and_enrich_extraction(ExtractedInvoiceData(
+        fournisseur="Maroc Telecom", numero="F1", date_facture="2026-12-01",
+        montant_ht=100.0, montant_tva=5.5, montant_ttc=105.5, devise=None,
+        lignes=[ExtractedLineItem(description="x", prix_unitaire_ht=100.0, taux_tva=5.5, montant_ttc=105.5)],
+    ))
+    assert fr.devise == "MAD" and not fr.taux_tva_conformes
+    assert fr.confidence_score < ok.confidence_score

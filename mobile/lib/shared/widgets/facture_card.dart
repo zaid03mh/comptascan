@@ -1,3 +1,4 @@
+import '../../core/utils/money.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../core/theme/app_theme.dart';
@@ -20,10 +21,7 @@ class FactureCard extends StatelessWidget {
     final formattedDate = dateFormat.format(facture.dateReception);
 
     final montant = facture.extraction?.montantTtc;
-    final devise = facture.extraction?.devise ?? 'EUR';
-    final formattedMontant = montant != null
-        ? NumberFormat.currency(locale: 'fr_FR', symbol: '€').format(montant)
-        : '-';
+    final formattedMontant = formatMontant(montant, facture.extraction?.devise);
 
     final title = facture.extraction?.fournisseur ?? facture.nomFichierOriginal;
 

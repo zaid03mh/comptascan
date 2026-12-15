@@ -37,20 +37,35 @@ import { Client, ClientCreatePayload } from '../../core/models/client.model';
             type="text"
             formControlName="nom"
             class="form-control"
-            placeholder="Ex: SAS Boulangerie Saint-Honoré"
+            placeholder="Ex : Atlas Distribution SARL"
           />
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="siren">Numéro SIREN (9 chiffres)</label>
+          <label class="form-label" for="ice">ICE (15 chiffres)</label>
           <input
-            id="siren"
+            id="ice"
             type="text"
-            formControlName="siren"
+            inputmode="numeric"
+            formControlName="ice"
             class="form-control"
-            placeholder="Ex: 847921004"
-            maxlength="9"
+            placeholder="Ex : 001525487000012"
+            maxlength="15"
           />
+          <small class="form-error" *ngIf="clientForm.get('ice')?.touched && clientForm.get('ice')?.invalid">
+            L'ICE comporte exactement 15 chiffres.
+          </small>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label" for="identifiant_fiscal">Identifiant fiscal (IF)</label>
+            <input id="identifiant_fiscal" type="text" inputmode="numeric" formControlName="identifiant_fiscal" class="form-control" placeholder="Ex : 40123456" />
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="registre_commerce">Registre du commerce (RC)</label>
+            <input id="registre_commerce" type="text" formControlName="registre_commerce" class="form-control" placeholder="Ex : 12345 Casablanca" />
+          </div>
         </div>
 
         <div class="form-group">
@@ -107,6 +122,15 @@ import { Client, ClientCreatePayload } from '../../core/models/client.model';
       display: flex;
       flex-direction: column;
       gap: 16px;
+    }
+    .form-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+    .form-error {
+      color: var(--color-danger-text);
+      font-size: 0.8rem;
     }
     .form-group {
       display: flex;
@@ -167,7 +191,9 @@ export class ClientFormComponent {
 
   public clientForm: FormGroup = this.fb.group({
     nom: ['', [Validators.required]],
-    siren: ['', [Validators.pattern(/^\d{9}$/)]],
+    ice: ['', [Validators.pattern(/^\d{15}$/)]],
+    identifiant_fiscal: ['', [Validators.pattern(/^\d{6,15}$/)]],
+    registre_commerce: [''],
     email_contact: ['', [Validators.required, Validators.email]],
     telephone: ['']
   });
@@ -202,7 +228,9 @@ export class ClientFormComponent {
     const payload: ClientCreatePayload = {
       nom: raw.nom.trim(),
       email_contact: raw.email_contact.trim(),
-      siren: raw.siren || null,
+      ice: raw.ice || null,
+      identifiant_fiscal: raw.identifiant_fiscal || null,
+      registre_commerce: raw.registre_commerce?.trim() || null,
       telephone: raw.telephone || null
     };
 

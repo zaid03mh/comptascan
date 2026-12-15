@@ -18,7 +18,9 @@ class CabinetService:
     async def create_cabinet(self, data: CabinetCreate) -> Cabinet:
         cabinet = Cabinet(
             nom=data.nom,
-            siren=data.siren,
+            ice=data.ice,
+            identifiant_fiscal=data.identifiant_fiscal,
+            registre_commerce=data.registre_commerce,
             email=data.email,
             telephone=data.telephone,
             adresse=data.adresse,
