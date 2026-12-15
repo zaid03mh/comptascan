@@ -152,6 +152,11 @@ export class FacturesService {
     return this.api.post<Facture>(`/api/factures/${id}/valider`, payload);
   }
 
+  /** Relance l'OCR et l'extraction d'une facture en échec de traitement. */
+  relancerFacture(id: string): Observable<Facture> {
+    return this.api.post<Facture>(`/api/factures/${id}/relancer`, {});
+  }
+
   uploadFacture(file: File, clientId: string): Observable<Facture> {
     const formData = new FormData();
     formData.append('file', file);

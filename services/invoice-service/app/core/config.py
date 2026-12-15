@@ -76,6 +76,8 @@ class Settings(BaseSettings):
 
     # Téléversement : taille maximale d'une pièce (Mo)
     MAX_UPLOAD_MB: int = 10
+    # Au-delà, une facture toujours « reçue » est déclarée en échec (visible et relançable)
+    STUCK_AFTER_MINUTES: int = 15
 
     # Service info
     SERVICE_NAME: str = "invoice-service"

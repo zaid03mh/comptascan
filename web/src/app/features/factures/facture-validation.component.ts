@@ -218,6 +218,15 @@ import { ConfirmDialogComponent } from '../../shared/components/confirm-dialog/c
 
               <div class="footer-right">
                 <button
+                  *ngIf="facture.statut === StatutFacture.ECHEC_EXTRACTION"
+                  type="button"
+                  class="btn btn-secondary"
+                  (click)="relancer()"
+                  [disabled]="isSaving">
+                  <span class="material-icons-outlined">refresh</span>
+                  <span>Relancer le traitement</span>
+                </button>
+                <button
                   type="button"
                   class="btn btn-secondary"
                   (click)="enregistrer()"
@@ -795,6 +804,21 @@ export class FactureValidationComponent implements OnInit, OnDestroy {
       error: (err) => {
         this.isSaving = false;
         this.errorMessage = err.error?.detail || 'La validation a échoué.';
+      }
+    });
+  }
+
+  relancer(): void {
+    this.isSaving = true;
+    this.errorMessage = null;
+    this.facturesService.relancerFacture(this.factureId).subscribe({
+      next: () => {
+        this.isSaving = false;
+        this.router.navigate(['/factures']);
+      },
+      error: (err) => {
+        this.isSaving = false;
+        this.errorMessage = err.error?.detail || 'La relance a échoué.';
       }
     });
   }

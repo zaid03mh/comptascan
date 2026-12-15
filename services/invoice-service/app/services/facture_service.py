@@ -6,7 +6,7 @@ import uuid
 from datetime import date, datetime, timezone
 from typing import Sequence
 
-from app.events.publisher import publish_invoice_uploaded
+from app.events.publisher import enqueue_invoice_uploaded
 from app.models.audit_log import AuditLog
 from app.models.facture import Facture, StatutFacture
 from app.repositories.facture_repository import FactureRepository
@@ -103,10 +103,10 @@ class FactureService:
             filename=original_name,
             mime_type=kind.mime_type,
         )
-        saved = await self.facture_repo.create(facture)
-
-        # Audit log
-        await self.facture_repo.add_audit_log(
+        # Facture, trace d'audit et événement dans UNE transaction : si l'un échoue,
+        # rien n'est enregistré ; si tout passe, l'OCR sera forcément déclenché.
+        session = self.facture_repo.session
+        session.add(
             AuditLog(
                 cabinet_id=cabinet_id,
                 facture_id=facture_id,
@@ -115,14 +115,14 @@ class FactureService:
                 details=f"Fichier téléversé : {original_name}",
             )
         )
-
-        # Publish event
-        await publish_invoice_uploaded(
+        enqueue_invoice_uploaded(
+            session,
             invoice_id=facture_id,
             cabinet_id=cabinet_id,
             client_id=client_id,
             storage_path=storage_path,
         )
+        saved = await self.facture_repo.create(facture)
 
         logger.info(
             "facture_uploaded",
@@ -215,6 +215,44 @@ class FactureService:
         )
 
         return await self.get_facture(facture_id, cabinet_id)
+
+    async def retry_processing(
+        self,
+        facture_id: uuid.UUID,
+        cabinet_id: uuid.UUID,
+        user_id: uuid.UUID,
+    ) -> FactureRead:
+        """Relance l'OCR et l'extraction d'une facture en échec."""
+        facture = await self.facture_repo.get_by_id_and_cabinet(facture_id, cabinet_id)
+        if not facture:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Facture introuvable")
+        if facture.statut != StatutFacture.ECHEC_EXTRACTION:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Seule une facture en échec de traitement peut être relancée",
+            )
+
+        session = self.facture_repo.session
+        facture.statut = StatutFacture.RECUE
+        facture.motif_echec = None
+        session.add(
+            AuditLog(
+                cabinet_id=cabinet_id,
+                facture_id=facture.id,
+                user_id=user_id,
+                action="RELANCE",
+                details="Traitement automatique relancé",
+            )
+        )
+        enqueue_invoice_uploaded(
+            session,
+            invoice_id=facture.id,
+            cabinet_id=cabinet_id,
+            client_id=facture.client_id,
+            storage_path=facture.storage_path,
+        )
+        await self.facture_repo.update(facture)
+        return await self.get_facture(facture.id, cabinet_id)
 
     async def validate_or_reject(
         self,

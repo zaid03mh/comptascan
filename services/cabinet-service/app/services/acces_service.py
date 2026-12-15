@@ -5,7 +5,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime, timezone
 
-from app.events.publisher import publish_client_status_changed, publish_client_suspended
+from app.events.publisher import enqueue_client_status_changed, enqueue_client_suspended
 from app.models.client import Client, StatutClient
 from app.repositories.client_repository import ClientRepository
 from fastapi import HTTPException, status
@@ -42,6 +42,21 @@ class AccesService:
             client.motif_suspension = None
             client.suspended_at = None
 
+        # Propagation dans la même transaction que le changement de statut :
+        # auth-service bloque la connexion, invoice-service les envois.
+        session = self.client_repo.session
+        if new_status != old_status:
+            enqueue_client_status_changed(
+                session,
+                client_id=client_id,
+                cabinet_id=cabinet_id,
+                statut=new_status,
+                reason=reason,
+            )
+        # Notification push au client en cas de suspension
+        if new_status == StatutClient.SUSPENDU:
+            enqueue_client_suspended(session, client_id=client_id, cabinet_id=cabinet_id, reason=reason)
+
         updated_client = await self.client_repo.update(client)
 
         logger.info(
@@ -52,23 +67,6 @@ class AccesService:
             new_status=new_status,
             reason=reason,
         )
-
-        # Propagation du statut : auth-service bloque la connexion, invoice-service les envois
-        if new_status != old_status:
-            await publish_client_status_changed(
-                client_id=client_id,
-                cabinet_id=cabinet_id,
-                statut=new_status,
-                reason=reason,
-            )
-
-        # Notification push au client en cas de suspension
-        if new_status == StatutClient.SUSPENDU:
-            await publish_client_suspended(
-                client_id=client_id,
-                cabinet_id=cabinet_id,
-                reason=reason,
-            )
 
         return updated_client
 

@@ -470,3 +470,84 @@ async def test_failure_or_late_extraction_never_overrides_comptable_work(
     await db_session.refresh(facture)
     assert facture.statut == StatutFacture.VALIDEE
     assert facture.fournisseur is None
+
+
+# ── Outbox, factures bloquées, relance ──────────────
+
+
+@pytest.mark.asyncio
+async def test_upload_records_event_in_outbox_atomically(
+    client: AsyncClient, db_session: AsyncSession, client_auth_headers: dict[str, str],
+):
+    from app.models.outbox import OutboxEvent
+    from sqlalchemy import select
+
+    files = {"file": ("f.jpg", io.BytesIO(JPEG_MAGIC + b"x" * 64), "image/jpeg")}
+    facture_id = (await client.post("/api/factures/upload", headers=client_auth_headers, files=files)).json()["id"]
+
+    rows = (await db_session.execute(select(OutboxEvent))).scalars().all()
+    assert len(rows) == 1
+    assert rows[0].routing_key == "invoice.uploaded"
+    assert facture_id in rows[0].payload
+    assert rows[0].published_at is None
+
+
+@pytest.mark.asyncio
+async def test_outbox_relay_keeps_events_until_broker_accepts(db_session: AsyncSession):
+    from app.models.outbox import OutboxEvent
+    from shared.events import InvoiceFailed
+    from shared.outbox import enqueue, publish_pending
+    from sqlalchemy.ext.asyncio import async_sessionmaker
+
+    for _ in range(2):
+        enqueue(db_session, OutboxEvent, "invoice.failed", InvoiceFailed(
+            invoice_id=uuid.uuid4(), cabinet_id=uuid.uuid4(), stage="ocr", reason="x",
+            failed_at=datetime.now(timezone.utc)))
+    await db_session.commit()
+    maker = async_sessionmaker(db_session.bind, expire_on_commit=False)
+
+    async def broker_down(routing_key: str, body: bytes) -> None:
+        raise ConnectionError("RabbitMQ indisponible")
+
+    assert await publish_pending(maker, OutboxEvent, broker_down) == 0
+
+    sent = []
+
+    async def broker_up(routing_key: str, body: bytes) -> None:
+        sent.append(routing_key)
+
+    assert await publish_pending(maker, OutboxEvent, broker_up) == 2
+    assert await publish_pending(maker, OutboxEvent, broker_up) == 0
+    assert sent == ["invoice.failed", "invoice.failed"]
+
+
+@pytest.mark.asyncio
+async def test_stuck_invoice_marked_failed_then_retried(
+    client: AsyncClient, db_session: AsyncSession, comptable_auth_headers: dict[str, str],
+    cabinet_id: uuid.UUID, client_user_id: uuid.UUID,
+):
+    from datetime import timedelta
+
+    from app.models.outbox import OutboxEvent
+    from app.services.recovery import mark_stuck_invoices
+    from sqlalchemy import select
+
+    fresh = await _new_facture(db_session, cabinet_id, client_user_id)
+    old = await _new_facture(db_session, cabinet_id, client_user_id)
+    old.updated_at = datetime.now(timezone.utc) - timedelta(hours=1)
+    await db_session.commit()
+
+    assert await mark_stuck_invoices(db_session, older_than_minutes=15) == 1
+    await db_session.refresh(old)
+    await db_session.refresh(fresh)
+    assert old.statut == StatutFacture.ECHEC_EXTRACTION and "15 minutes" in old.motif_echec
+    assert fresh.statut == StatutFacture.RECUE
+
+    # Relance : seulement pour une facture en échec
+    assert (await client.post(f"/api/factures/{fresh.id}/relancer", headers=comptable_auth_headers)).status_code == 409
+    response = await client.post(f"/api/factures/{old.id}/relancer", headers=comptable_auth_headers)
+    assert response.status_code == 200
+    assert response.json()["statut"] == StatutFacture.RECUE
+    assert response.json()["motif_echec"] is None
+    events = (await db_session.execute(select(OutboxEvent))).scalars().all()
+    assert [e.routing_key for e in events] == ["invoice.uploaded"]

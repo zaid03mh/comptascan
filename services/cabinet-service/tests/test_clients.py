@@ -49,7 +49,7 @@ async def test_create_and_get_client(
 
 @pytest.mark.asyncio
 async def test_list_clients_filtering(
-    client: AsyncClient, sample_cabinet: Cabinet, comptable_auth_headers: dict[str, str]
+    client: AsyncClient, sample_cabinet: Cabinet, comptable_auth_headers: dict[str, str], db_session
 ):
     # Create an active client
     await client.post(
@@ -88,6 +88,14 @@ async def test_list_clients_filtering(
     assert suspend_resp.status_code == 200
     assert suspend_resp.json()["statut"] == StatutClient.SUSPENDU
     assert suspend_resp.json()["motif_suspension"] == "Défaut de paiement de la lettre de mission"
+
+    # La suspension est forcément propagée : événements enregistrés avec le changement
+    from app.models.outbox import OutboxEvent
+    from sqlalchemy import select
+
+    keys = [e.routing_key for e in (await db_session.execute(select(OutboxEvent))).scalars().all()]
+    assert keys.count("client.status_changed") == 3  # 2 créations + 1 suspension
+    assert keys.count("client.suspended") == 1
 
     # Filter clients by ACTIF
     list_actif = await client.get(

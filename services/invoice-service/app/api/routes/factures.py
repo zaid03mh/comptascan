@@ -148,6 +148,24 @@ async def correct_facture(
 
 
 @router.post(
+    "/{facture_id}/relancer",
+    response_model=FactureRead,
+    summary="Relancer l'OCR et l'extraction d'une facture en échec",
+    dependencies=[require_role(Role.ADMIN_CABINET, Role.COMPTABLE)],
+)
+async def retry_facture(
+    facture_id: uuid.UUID,
+    current_user: CurrentUser,
+    facture_service: Annotated[FactureService, Depends(get_facture_service)],
+) -> FactureRead:
+    return await facture_service.retry_processing(
+        facture_id=facture_id,
+        cabinet_id=uuid.UUID(current_user.cabinet_id),
+        user_id=uuid.UUID(current_user.sub),
+    )
+
+
+@router.post(
     "/{facture_id}/valider",
     response_model=FactureRead,
     summary="Valider ou rejeter une facture (Action comptable)",
