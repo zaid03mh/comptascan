@@ -19,7 +19,8 @@ from app.schemas.auth import (
 )
 from app.schemas.user import UserRead
 from app.services.auth_service import AuthService
-from fastapi import APIRouter, Depends, HTTPException, status
+from app.core.login_throttle import login_throttle
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from shared.security import Role, require_role
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -32,10 +33,25 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 )
 async def login(
     data: LoginRequest,
+    request: Request,
     auth_service: Annotated[AuthService, Depends(get_auth_service)],
 ) -> TokenResponse:
-    """Authentifie un utilisateur et retourne un access_token JWT RS256 et un refresh_token."""
-    return await auth_service.login(data)
+    """Authentifie un utilisateur et retourne un access_token JWT RS256 et un refresh_token.
+
+    Trop d'échecs pour un e-mail ou une IP → 429 temporaire (protection contre la force brute).
+    """
+    email = data.email.strip().lower()
+    # Traefik écrase X-Real-Ip avec l'adresse réelle du client (non falsifiable par celui-ci)
+    ip = request.headers.get("x-real-ip") or (request.client.host if request.client else None)
+    login_throttle.check(email, ip)
+    try:
+        response = await auth_service.login(data)
+    except HTTPException as exc:
+        if exc.status_code == status.HTTP_401_UNAUTHORIZED:
+            login_throttle.record_failure(email, ip)
+        raise
+    login_throttle.record_success(email)
+    return response
 
 
 @router.post(

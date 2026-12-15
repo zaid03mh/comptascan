@@ -94,6 +94,12 @@ services:
       JWT_PUBLIC_KEY_PATH: /app/infra/keys/public.pem
     ports:
       - "127.0.0.1:8001:8001"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8001/health', timeout=4)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 40s
     volumes:
       - ./keys:/app/infra/keys:ro
     networks:
@@ -117,6 +123,12 @@ services:
       JWT_PUBLIC_KEY_PATH: /app/infra/keys/public.pem
     ports:
       - "127.0.0.1:8002:8002"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8002/health', timeout=4)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 40s
     volumes:
       - ./keys:/app/infra/keys:ro
     networks:
@@ -136,6 +148,12 @@ services:
     env_file: ../.env
     ports:
       - "127.0.0.1:8003:8003"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8003/health', timeout=4)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 40s
     volumes:
       - ./keys:/app/infra/keys:ro
       - factures-data:/data/factures
@@ -162,6 +180,12 @@ services:
       JWT_PUBLIC_KEY_PATH: /app/infra/keys/public.pem
     ports:
       - "127.0.0.1:8006:8006"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8006/health', timeout=4)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 40s
     volumes:
       - ./keys:/app/infra/keys:ro
     networks:

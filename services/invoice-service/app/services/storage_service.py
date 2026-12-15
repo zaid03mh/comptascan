@@ -57,3 +57,6 @@ class StorageService:
 
     async def get_file_content(self, storage_path: str) -> bytes | None:
         return await self._storage.get(storage_path)
+
+    async def delete_file(self, storage_path: str) -> None:
+        await self._storage.delete(storage_path)

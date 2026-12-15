@@ -35,4 +35,11 @@ cd infra
 $DOCKER compose --env-file ../.env -f docker-compose.yml -f docker-compose.prod.yml up -d --build --remove-orphans
 $DOCKER image prune -f >/dev/null
 $DOCKER compose --env-file ../.env -f docker-compose.yml -f docker-compose.prod.yml ps
+echo "== Sauvegarde quotidienne (02:30) et surveillance (toutes les 5 min)"
+chmod +x infra/deploy/*.sh
+CRON_BACKUP="30 2 * * * $APP_DIR/infra/deploy/backup.sh >> $HOME/comptascan-backup.log 2>&1"
+CRON_HEALTH="*/5 * * * * $APP_DIR/infra/deploy/healthcheck.sh >> $HOME/comptascan-health.log 2>&1"
+( crontab -l 2>/dev/null | grep -v 'infra/deploy/backup.sh' | grep -v 'infra/deploy/healthcheck.sh'
+  echo "$CRON_BACKUP"; echo "$CRON_HEALTH" ) | crontab -
+
 echo "Déployé : https://$DOMAIN"

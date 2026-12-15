@@ -3,6 +3,7 @@ http:
     auth:
       rule: "PathPrefix(`/api/auth`)"
       service: auth-service
+      middlewares: ["auth-ratelimit"]
     cabinet:
       rule: "PathPrefix(`/api/cabinets`) || PathPrefix(`/api/clients`) || PathPrefix(`/api/comptables`)"
       service: cabinet-service
@@ -21,6 +22,12 @@ http:
       middlewares: ["security-headers"]
 
   middlewares:
+    # Freine les rafales sur /api/auth par IP (complète le blocage par compte d'auth-service)
+    auth-ratelimit:
+      rateLimit:
+        average: 30
+        period: 1m
+        burst: 20
     # Coupe les requêtes trop lourdes avant qu'elles n'atteignent le service (12 Mo)
     upload-limit:
       buffering:

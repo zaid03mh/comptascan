@@ -653,3 +653,33 @@ async def test_comptable_only_sees_own_and_unassigned_clients(
     # L'administrateur du cabinet voit tout
     admin = {"Authorization": f"Bearer {create_test_token(user_id=uuid.uuid4(), cabinet_id=cabinet_id, role=Role.ADMIN_CABINET)}"}
     assert len((await client.get("/api/factures", headers=admin)).json()) == 3
+
+
+@pytest.mark.asyncio
+async def test_retention_purges_only_old_rejected(
+    db_session: AsyncSession, cabinet_id: uuid.UUID, client_user_id: uuid.UUID, tmp_path
+):
+    from datetime import timedelta
+
+    from app.services.retention import purge_rejected
+    from sqlalchemy import select
+
+    class FakeStorage:
+        deleted: list[str] = []
+
+        async def delete_file(self, path: str) -> None:
+            self.deleted.append(path)
+
+    old_rejected = await _new_facture(db_session, cabinet_id, client_user_id, statut=StatutFacture.REJETEE)
+    old_validated = await _new_facture(db_session, cabinet_id, client_user_id, statut=StatutFacture.VALIDEE)
+    recent_rejected = await _new_facture(db_session, cabinet_id, client_user_id, statut=StatutFacture.REJETEE)
+    for f in (old_rejected, old_validated):
+        f.updated_at = datetime.now(timezone.utc) - timedelta(days=400)
+    await db_session.commit()
+
+    storage = FakeStorage()
+    assert await purge_rejected(db_session, storage, jours=180) == 1  # simulation
+    assert storage.deleted == []
+    assert await purge_rejected(db_session, storage, jours=180, dry_run=False) == 1
+    remaining = {f.id for f in (await db_session.execute(select(Facture))).scalars().all()}
+    assert remaining == {old_validated.id, recent_rejected.id}

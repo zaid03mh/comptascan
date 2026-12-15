@@ -57,6 +57,28 @@ Le script génère `infra/deploy/.env.prod` (nouveaux secrets), installe Docker,
 crée des clés JWT propres au serveur et démarre la stack en HTTPS (Let's Encrypt) sur `https://<IP>.sslip.io`.
 Relancer la même commande pour déployer une nouvelle version.
 
+## Exploitation
+
+- **Sauvegardes** : `infra/deploy/backup.sh` tourne chaque nuit à 02:30 sur le serveur (cron installé
+  par le déploiement). Il sauvegarde toutes les bases et les images de factures dans
+  `~/comptascan-backups` et les garde 14 jours. **Une copie hors du serveur est indispensable** :
+  lancez régulièrement `infra\deploy\fetch-backups.ps1 -Ip <ip>` sur le PC.
+  Restauration : `infra/deploy/restore.sh <db_….sql.gz> [factures_….tar.gz]` (sur le serveur).
+- **Surveillance** : `infra/deploy/healthcheck.sh` passe toutes les 5 min. Il relance un service
+  arrêté ou en mauvaise santé, vérifie que le site répond et que la dernière sauvegarde a moins
+  de 26 h. Pour recevoir les alertes sur le téléphone, renseignez `ALERT_WEBHOOK_URL` (voir `.env.example`).
+- **Pipeline** : une facture que l'OCR ou l'extraction n'arrive pas à traiter passe en
+  « Échec d'extraction », avec son motif, et peut être relancée depuis le web. Les messages
+  impossibles à traiter sont gardés dans la file RabbitMQ `comptascan.dead-letters`.
+- **Connexion** : 5 échecs sur un compte ou 20 depuis une même IP en 15 min bloquent
+  temporairement les tentatives (429).
+- **Données personnelles (loi 09-08)** : les factures validées sont des pièces comptables,
+  conservées 10 ans. Les factures rejetées se purgent avec
+  `docker compose exec invoice-service python -m app.cli purger-rejetees --jours 180 --confirmer`
+  (sans `--confirmer` : simulation).
+- **CI** : `.github/workflows/ci.yml` lance les tests de tous les services, le build web,
+  l'analyse et les tests Flutter, puis construit les images Docker.
+
 ## Structure
 
 ```

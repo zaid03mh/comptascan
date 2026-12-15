@@ -230,3 +230,25 @@ async def test_client_suspension_blocks_login_and_refresh(
         "/api/auth/login", json={"email": "client@example.com", "password": "Password123!"}
     )
     assert again.status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_login_brute_force_is_throttled(client: AsyncClient, active_user: User):
+    from app.core.login_throttle import MAX_PAR_EMAIL, MAX_PAR_IP
+
+    bad = {"email": "client@example.com", "password": "WrongPassword"}
+    for _ in range(MAX_PAR_EMAIL):
+        assert (await client.post("/api/auth/login", json=bad)).status_code == 401
+
+    # Bloqué, même avec le bon mot de passe : l'attaquant n'apprend rien
+    blocked = await client.post("/api/auth/login", json={"email": "client@example.com", "password": "Password123!"})
+    assert blocked.status_code == 429
+    assert int(blocked.headers["Retry-After"]) > 0
+
+    # Par IP : changer d'e-mail ne permet pas de continuer
+    ip = {"X-Real-Ip": "203.0.113.7"}
+    for i in range(MAX_PAR_IP):
+        r = await client.post("/api/auth/login", headers=ip, json={"email": f"u{i}@x.ma", "password": "x"})
+        assert r.status_code == 401
+    r = await client.post("/api/auth/login", headers=ip, json={"email": "autre@x.ma", "password": "x"})
+    assert r.status_code == 429

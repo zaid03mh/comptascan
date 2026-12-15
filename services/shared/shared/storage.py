@@ -105,3 +105,13 @@ class ObjectStorage:
         if target is not None and target.is_file():
             return target.read_bytes()
         return None
+
+    async def delete(self, key: str) -> None:
+        """Supprime un fichier (aucune erreur s'il n'existe plus)."""
+        if self.backend == "minio":
+            await asyncio.to_thread(self._client.delete_object, Bucket=self.bucket, Key=key)
+        else:
+            target = self._local_file(key)
+            if target is not None:
+                target.unlink(missing_ok=True)
+        logger.info("file_deleted", backend=self.backend, key=key)
