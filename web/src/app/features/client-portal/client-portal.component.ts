@@ -180,7 +180,7 @@ import { EmptyStateComponent } from '../../shared/components/empty-state/empty-s
       align-items: center;
       justify-content: space-between;
       border-bottom: 1px solid var(--color-border);
-      box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+      box-shadow: var(--shadow-sm);
     }
     .brand {
       display: flex;
@@ -196,7 +196,7 @@ import { EmptyStateComponent } from '../../shared/components/empty-state/empty-s
       align-items: center;
       justify-content: center;
       color: white;
-      box-shadow: 0 4px 6px -1px rgba(37,99,235,0.3);
+      box-shadow: var(--shadow-primary);
     }
     .brand-name {
       font-size: 1.15rem;
@@ -257,7 +257,7 @@ import { EmptyStateComponent } from '../../shared/components/empty-state/empty-s
       border-radius: 16px;
       padding: 36px 32px;
       color: white;
-      box-shadow: 0 10px 25px -5px rgba(30, 58, 138, 0.25);
+      box-shadow: var(--shadow-lg);
     }
     .hero-title {
       font-size: 1.7rem;
@@ -273,8 +273,8 @@ import { EmptyStateComponent } from '../../shared/components/empty-state/empty-s
       line-height: 1.6;
     }
     .dropzone {
-      background: rgba(255, 255, 255, 0.08);
-      border: 2px dashed rgba(255, 255, 255, 0.35);
+      background: var(--color-glass-1);
+      border: 2px dashed var(--color-glass-dashed);
       border-radius: 12px;
       padding: 32px;
       text-align: center;
@@ -282,14 +282,14 @@ import { EmptyStateComponent } from '../../shared/components/empty-state/empty-s
       transition: all 0.2s;
     }
     .dropzone:hover, .dropzone.dragging {
-      background: rgba(255, 255, 255, 0.15);
+      background: var(--color-glass-2);
       border-color: var(--color-on-primary);
     }
     .drop-icon-circle {
       width: 52px;
       height: 52px;
       border-radius: 50%;
-      background: rgba(255, 255, 255, 0.2);
+      background: var(--color-glass-3);
       margin: 0 auto 12px auto;
       display: flex;
       align-items: center;
@@ -333,7 +333,7 @@ import { EmptyStateComponent } from '../../shared/components/empty-state/empty-s
       border: 1px solid var(--color-border);
       border-radius: 12px;
       padding: 20px 24px;
-      box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+      box-shadow: var(--shadow-sm);
     }
     .stat-label {
       font-size: 0.8rem;
@@ -359,7 +359,7 @@ import { EmptyStateComponent } from '../../shared/components/empty-state/empty-s
       border: 1px solid var(--color-border);
       border-radius: 12px;
       overflow: hidden;
-      box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+      box-shadow: var(--shadow-sm);
     }
     .history-header {
       padding: 20px 24px;

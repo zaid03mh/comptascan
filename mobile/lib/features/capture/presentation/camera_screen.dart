@@ -137,7 +137,7 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
                           icon: const Icon(Icons.photo_library_outlined),
                           label: const Text('Choisir une photo'),
                           style: ElevatedButton.styleFrom(
-                            backgroundColor: AppTheme.primary,
+                            backgroundColor: AppTheme.accent,
                             minimumSize: const Size(200, 48),
                           ),
                         ),
@@ -171,9 +171,9 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
                             decoration: const BoxDecoration(
                               border: Border(
                                 top: BorderSide(
-                                    color: AppTheme.primary, width: 4),
+                                    color: AppTheme.accent, width: 4),
                                 left: BorderSide(
-                                    color: AppTheme.primary, width: 4),
+                                    color: AppTheme.accent, width: 4),
                               ),
                             ),
                           ),
@@ -187,9 +187,9 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
                             decoration: const BoxDecoration(
                               border: Border(
                                 top: BorderSide(
-                                    color: AppTheme.primary, width: 4),
+                                    color: AppTheme.accent, width: 4),
                                 right: BorderSide(
-                                    color: AppTheme.primary, width: 4),
+                                    color: AppTheme.accent, width: 4),
                               ),
                             ),
                           ),
@@ -203,9 +203,9 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
                             decoration: const BoxDecoration(
                               border: Border(
                                 bottom: BorderSide(
-                                    color: AppTheme.primary, width: 4),
+                                    color: AppTheme.accent, width: 4),
                                 left: BorderSide(
-                                    color: AppTheme.primary, width: 4),
+                                    color: AppTheme.accent, width: 4),
                               ),
                             ),
                           ),
@@ -219,9 +219,9 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
                             decoration: const BoxDecoration(
                               border: Border(
                                 bottom: BorderSide(
-                                    color: AppTheme.primary, width: 4),
+                                    color: AppTheme.accent, width: 4),
                                 right: BorderSide(
-                                    color: AppTheme.primary, width: 4),
+                                    color: AppTheme.accent, width: 4),
                               ),
                             ),
                           ),

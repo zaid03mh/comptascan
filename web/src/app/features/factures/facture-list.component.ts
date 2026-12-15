@@ -211,6 +211,44 @@ import { MontantPipe } from '../../shared/pipes/montant.pipe';
     .filter-actions {
       margin-left: auto;
     }
+    .header-actions {
+      display: flex;
+      gap: var(--space-2);
+      flex-wrap: wrap;
+    }
+    @media (max-width: 767px) {
+      .page-header {
+        flex-direction: column;
+        align-items: stretch;
+        gap: var(--space-3);
+      }
+      .header-actions .btn {
+        flex: 1 1 0;
+      }
+      .filter-panel {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        align-items: end;
+        padding: var(--space-4);
+      }
+      .filter-group:first-child,
+      .filter-group:nth-child(2) {
+        grid-column: 1 / -1;
+      }
+      .select-control, .date-control {
+        width: 100%;
+        min-width: 0;
+        height: 44px;
+        font-size: 1rem;
+      }
+      .filter-actions {
+        grid-column: 1 / -1;
+        margin-left: 0;
+      }
+      .filter-actions .btn {
+        width: 100%;
+      }
+    }
     .card {
       background: var(--color-surface);
       border: 1px solid var(--color-border);
@@ -314,6 +352,11 @@ export class FactureListComponent implements OnInit {
     const qClientId = this.route.snapshot.queryParams['client_id'];
     if (qClientId) {
       this.selectedClientId = qClientId;
+    }
+    // Lien direct depuis le tableau de bord : /factures?statut=A_VALIDER
+    const qStatut = this.route.snapshot.queryParams['statut'];
+    if (qStatut && (Object.values(StatutFacture) as string[]).includes(qStatut)) {
+      this.selectedStatut = qStatut;
     }
 
     this.clientsService.getClients().subscribe({

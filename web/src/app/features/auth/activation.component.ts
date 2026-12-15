@@ -84,7 +84,7 @@ import { AuthService } from '../../core/auth/auth.service';
       background: var(--color-surface);
       border-radius: var(--radius-lg);
       padding: 40px;
-      box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.25);
+      box-shadow: var(--shadow-xl);
     }
     .brand-header {
       text-align: center;

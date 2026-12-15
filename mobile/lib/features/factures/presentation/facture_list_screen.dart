@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../shared/widgets/app_nav_bar.dart';
 import '../../../shared/widgets/facture_card.dart';
 import '../../../shared/widgets/empty_state.dart';
+import '../../../shared/widgets/skeleton.dart';
 import 'facture_controller.dart';
 
 class FactureListScreen extends ConsumerStatefulWidget {
@@ -30,21 +32,21 @@ class _FactureListScreenState extends ConsumerState<FactureListScreen> {
 
     return Scaffold(
       backgroundColor: AppTheme.background,
+      // Onglet de la barre de navigation : pas de bouton retour.
       appBar: AppBar(
-        title: const Text('Historique des justificatifs'),
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new),
-          onPressed: () => context.go('/home'),
-        ),
+        titleSpacing: 20,
+        title: const Text('Historique'),
       ),
       body: SafeArea(
         child: Column(
           children: [
             // Search Bar & Filter chips container
             Container(
-              color: AppTheme.surface,
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 16.0, vertical: 12.0),
+              decoration: const BoxDecoration(
+                color: AppTheme.background,
+                border: Border(bottom: BorderSide(color: AppTheme.border)),
+              ),
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
               child: Column(
                 children: [
                   // Search Input
@@ -56,11 +58,12 @@ class _FactureListScreenState extends ConsumerState<FactureListScreen> {
                           .setSearchQuery(val);
                     },
                     decoration: InputDecoration(
-                      hintText: 'Rechercher un fournisseur, fichier...',
+                      hintText: 'Rechercher un fournisseur, un fichier…',
                       prefixIcon:
                           const Icon(Icons.search, color: AppTheme.textMuted),
                       suffixIcon: _searchController.text.isNotEmpty
                           ? IconButton(
+                              tooltip: 'Effacer la recherche',
                               icon: const Icon(Icons.clear,
                                   color: AppTheme.textMuted),
                               onPressed: () {
@@ -72,10 +75,10 @@ class _FactureListScreenState extends ConsumerState<FactureListScreen> {
                               },
                             )
                           : null,
-                      contentPadding: const EdgeInsets.symmetric(vertical: 10),
+                      contentPadding: const EdgeInsets.symmetric(vertical: 12),
                     ),
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 4),
 
                   // Filter Chips
                   SingleChildScrollView(
@@ -128,9 +131,15 @@ class _FactureListScreenState extends ConsumerState<FactureListScreen> {
                     .read(factureListControllerProvider.notifier)
                     .loadFactures(),
                 child: listState.isLoading
-                    ? const Center(child: CircularProgressIndicator())
+                    ? const SingleChildScrollView(
+                        physics: AlwaysScrollableScrollPhysics(),
+                        child: FactureListSkeleton(
+                          count: 6,
+                          padding: EdgeInsets.all(16),
+                        ),
+                      )
                     : listState.errorMessage != null
-                        ? EmptyStateWidget(
+                        ? _Scrollable(child: EmptyStateWidget(
                             icon: Icons.error_outline,
                             title: 'Erreur de chargement',
                             description: listState.errorMessage!,
@@ -140,9 +149,9 @@ class _FactureListScreenState extends ConsumerState<FactureListScreen> {
                                   .loadFactures(),
                               child: const Text('Réessayer'),
                             ),
-                          )
+                          ))
                         : factures.isEmpty
-                            ? EmptyStateWidget(
+                            ? _Scrollable(child: EmptyStateWidget(
                                 icon: Icons.filter_alt_off,
                                 title: 'Aucune pièce correspondante',
                                 description:
@@ -162,9 +171,12 @@ class _FactureListScreenState extends ConsumerState<FactureListScreen> {
                                   child:
                                       const Text('Réinitialiser les filtres'),
                                 ),
-                              )
+                              ))
                             : ListView.builder(
-                                padding: const EdgeInsets.all(16.0),
+                                physics: const AlwaysScrollableScrollPhysics(),
+                                // Marge basse : le bouton Scanner ne masque pas la dernière carte
+                                padding:
+                                    const EdgeInsets.fromLTRB(16, 16, 16, 96),
                                 itemCount: factures.length,
                                 itemBuilder: (context, index) {
                                   final f = factures[index];
@@ -182,35 +194,39 @@ class _FactureListScreenState extends ConsumerState<FactureListScreen> {
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => context.push('/scan'),
-        backgroundColor: AppTheme.primary,
+        backgroundColor: AppTheme.ink,
         foregroundColor: Colors.white,
+        elevation: 2,
         icon: const Icon(Icons.document_scanner_rounded),
-        label: const Text('Scanner'),
+        label: const Text('Scanner',
+            style: TextStyle(fontWeight: FontWeight.w600)),
       ),
-      bottomNavigationBar: BottomNavigationBar(
-        currentIndex: 1,
-        selectedItemColor: AppTheme.primary,
-        unselectedItemColor: AppTheme.textMuted,
-        onTap: (index) {
-          if (index == 0) {
-            context.go('/home');
-          }
-        },
-        items: const [
-          BottomNavigationBarItem(
-            icon: Icon(Icons.home_filled),
-            label: 'Accueil',
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.history_rounded),
-            label: 'Historique',
-          ),
-        ],
+      bottomNavigationBar: const AppNavBar(currentIndex: 1),
+    );
+  }
+}
+
+/// Rend un état vide ou d'erreur défilable, pour que « tirer pour actualiser » marche.
+class _Scrollable extends StatelessWidget {
+  final Widget child;
+
+  const _Scrollable({required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) => SingleChildScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: constraints.maxHeight),
+          child: child,
+        ),
       ),
     );
   }
 }
 
+/// Filtre de statut : puce accessible (cible tactile 48 px, état sélectionné annoncé).
 class _FilterChip extends StatelessWidget {
   final String label;
   final bool isSelected;
@@ -224,25 +240,19 @@ class _FilterChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-        decoration: BoxDecoration(
-          color: isSelected ? AppTheme.primary : AppTheme.surface,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(
-            color: isSelected ? AppTheme.primary : AppTheme.border,
-          ),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            color: isSelected ? Colors.white : AppTheme.textMuted,
-            fontSize: 12,
-            fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-          ),
-        ),
+    return ChoiceChip(
+      label: Text(label),
+      selected: isSelected,
+      onSelected: (_) => onTap(),
+      showCheckmark: false,
+      materialTapTargetSize: MaterialTapTargetSize.padded,
+      selectedColor: AppTheme.ink,
+      backgroundColor: AppTheme.surface,
+      side: BorderSide(color: isSelected ? AppTheme.ink : AppTheme.border),
+      labelStyle: TextStyle(
+        color: isSelected ? Colors.white : AppTheme.textMuted,
+        fontSize: 13,
+        fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
       ),
     );
   }

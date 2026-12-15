@@ -363,7 +363,7 @@ import { ConfirmDialogComponent } from '../../shared/components/confirm-dialog/c
     .document-image {
       max-width: 95%;
       max-height: 95%;
-      box-shadow: 0 10px 25px rgba(0,0,0,0.5);
+      box-shadow: var(--shadow-xl);
       border-radius: 4px;
       transition: transform 0.2s ease-out;
     }

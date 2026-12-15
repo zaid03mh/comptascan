@@ -19,22 +19,19 @@ class EmptyStateWidget extends StatelessWidget {
   Widget build(BuildContext context) {
     return Center(
       child: Padding(
-        padding: const EdgeInsets.all(32.0),
+        padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 40),
         child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
+          mainAxisSize: MainAxisSize.min,
           children: [
             Container(
-              width: 68,
-              height: 68,
-              decoration: const BoxDecoration(
-                color: AppTheme.primaryLight,
+              width: 76,
+              height: 76,
+              decoration: BoxDecoration(
+                color: AppTheme.accentLight,
                 shape: BoxShape.circle,
+                border: Border.all(color: AppTheme.accentBorder, width: 6),
               ),
-              child: Icon(
-                icon,
-                color: AppTheme.primary,
-                size: 34,
-              ),
+              child: Icon(icon, color: AppTheme.accentText, size: 32),
             ),
             const SizedBox(height: 20),
             Text(
@@ -51,9 +48,9 @@ class EmptyStateWidget extends StatelessWidget {
               description,
               textAlign: TextAlign.center,
               style: const TextStyle(
-                fontSize: 13,
+                fontSize: 14,
                 color: AppTheme.textMuted,
-                height: 1.4,
+                height: 1.45,
               ),
             ),
             if (action != null) ...[

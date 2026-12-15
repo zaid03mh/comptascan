@@ -36,10 +36,12 @@ $DOCKER compose --env-file ../.env -f docker-compose.yml -f docker-compose.prod.
 $DOCKER image prune -f >/dev/null
 $DOCKER compose --env-file ../.env -f docker-compose.yml -f docker-compose.prod.yml ps
 echo "== Sauvegarde quotidienne (02:30) et surveillance (toutes les 5 min)"
+cd "$APP_DIR"   # on est encore dans infra/ après docker compose
 chmod +x infra/deploy/*.sh
 CRON_BACKUP="30 2 * * * $APP_DIR/infra/deploy/backup.sh >> $HOME/comptascan-backup.log 2>&1"
 CRON_HEALTH="*/5 * * * * $APP_DIR/infra/deploy/healthcheck.sh >> $HOME/comptascan-health.log 2>&1"
-( crontab -l 2>/dev/null | grep -v 'infra/deploy/backup.sh' | grep -v 'infra/deploy/healthcheck.sh'
+# crontab vide : grep -v ne renvoie rien (code 1), ce qui ferait échouer le pipeline sous pipefail
+( { crontab -l 2>/dev/null || true; } | { grep -v -e 'infra/deploy/backup.sh' -e 'infra/deploy/healthcheck.sh' || true; }
   echo "$CRON_BACKUP"; echo "$CRON_HEALTH" ) | crontab -
 
 echo "Déployé : https://$DOMAIN"

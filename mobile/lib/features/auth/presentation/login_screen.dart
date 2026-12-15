@@ -134,15 +134,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       width: 72,
                       height: 72,
                       decoration: BoxDecoration(
-                        gradient: const LinearGradient(
-                          colors: [AppTheme.primary, AppTheme.primaryDark],
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                        ),
-                        borderRadius: BorderRadius.circular(18),
+                        gradient: AppTheme.inkGradient,
+                        borderRadius: BorderRadius.circular(20),
                         boxShadow: [
                           BoxShadow(
-                            color: AppTheme.primary.withValues(alpha: 0.3),
+                            color: AppTheme.ink.withValues(alpha: 0.25),
                             blurRadius: 16,
                             offset: const Offset(0, 8),
                           ),
@@ -150,8 +146,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       ),
                       child: const Icon(
                         Icons.document_scanner_rounded,
-                        color: Colors.white,
-                        size: 38,
+                        color: AppTheme.accent,
+                        size: 36,
                       ),
                     ),
                   ),
@@ -163,14 +159,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: 28,
-                      fontWeight: FontWeight.w800,
+                      fontWeight: FontWeight.w700,
                       color: AppTheme.secondary,
                       letterSpacing: -0.5,
                     ),
                   ),
                   const SizedBox(height: 6),
                   const Text(
-                    'Espace Client Fiduciaire',
+                    'Espace client de votre fiduciaire',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: 15,
@@ -182,28 +178,32 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
                   // Error message banner
                   if (authState.errorMessage != null)
-                    Container(
-                      padding: const EdgeInsets.all(12),
-                      margin: const EdgeInsets.only(bottom: 20),
-                      decoration: BoxDecoration(
-                        color: AppTheme.dangerLight,
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(
-                            color: AppTheme.danger.withValues(alpha: 0.3)),
-                      ),
-                      child: Row(
-                        children: [
-                          const Icon(Icons.error_outline,
-                              color: AppTheme.danger, size: 20),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Text(
-                              authState.errorMessage!,
-                              style: const TextStyle(
-                                  color: AppTheme.danger, fontSize: 13),
+                    Semantics(
+                      liveRegion: true,
+                      child: Container(
+                        padding: const EdgeInsets.all(12),
+                        margin: const EdgeInsets.only(bottom: 20),
+                        decoration: BoxDecoration(
+                          color: AppTheme.dangerLight,
+                          borderRadius:
+                              BorderRadius.circular(AppTheme.radiusSm),
+                          border: Border.all(
+                              color: AppTheme.danger.withValues(alpha: 0.3)),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.error_outline,
+                                color: AppTheme.dangerText, size: 20),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                authState.errorMessage!,
+                                style: const TextStyle(
+                                    color: AppTheme.dangerText, fontSize: 14),
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
 
@@ -220,8 +220,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   TextFormField(
                     controller: _emailController,
                     keyboardType: TextInputType.emailAddress,
+                    textInputAction: TextInputAction.next,
+                    autofillHints: const [AutofillHints.email],
+                    autocorrect: false,
                     decoration: const InputDecoration(
-                      hintText: 'dirigeant@entreprise.fr',
+                      hintText: 'nom@entreprise.ma',
                       prefixIcon:
                           Icon(Icons.email_outlined, color: AppTheme.textMuted),
                     ),
@@ -250,11 +253,16 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   TextFormField(
                     controller: _passwordController,
                     obscureText: _obscurePassword,
+                    textInputAction: TextInputAction.done,
+                    autofillHints: const [AutofillHints.password],
+                    onFieldSubmitted: (_) => isLoading ? null : _submit(),
                     decoration: InputDecoration(
-                      hintText: '••••••••••••',
                       prefixIcon: const Icon(Icons.lock_outline,
                           color: AppTheme.textMuted),
                       suffixIcon: IconButton(
+                        tooltip: _obscurePassword
+                            ? 'Afficher le mot de passe'
+                            : 'Masquer le mot de passe',
                         icon: Icon(
                           _obscurePassword
                               ? Icons.visibility_off
@@ -294,14 +302,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   const SizedBox(height: 24),
 
                   // Footer info
-                  Center(
+                  const Center(
                     child: Text(
                       'Vous avez reçu une invitation ?\nActivez votre compte depuis le lien reçu par email.',
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontSize: 13,
-                        color: AppTheme.textMuted.withValues(alpha: 0.8),
-                        height: 1.4,
+                        color: AppTheme.textMuted,
+                        height: 1.45,
                       ),
                     ),
                   ),
