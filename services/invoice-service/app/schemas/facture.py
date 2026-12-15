@@ -76,6 +76,7 @@ class FactureRead(BaseModel):
     validee_le: Optional[datetime] = None
     motif_rejet: Optional[str] = None
     motif_echec: Optional[str] = None
+    doublon_de: Optional[uuid.UUID] = None
 
     created_at: datetime
     updated_at: datetime

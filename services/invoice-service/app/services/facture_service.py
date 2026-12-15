@@ -27,6 +27,15 @@ from shared.logging import get_logger
 logger = get_logger(__name__)
 
 
+def _ensure_not_locked(facture: Facture) -> None:
+    """Une facture validée est passée en comptabilité : elle n'est plus modifiable."""
+    if facture.statut == StatutFacture.VALIDEE:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Facture validée : elle est verrouillée et ne peut plus être modifiée",
+        )
+
+
 class FactureService:
     def __init__(
         self,
@@ -191,9 +200,19 @@ class FactureService:
                 detail="Facture introuvable",
             )
 
+        _ensure_not_locked(facture)
+
         update_fields = data.model_dump(exclude_unset=True, exclude={"lignes"})
         for key, value in update_fields.items():
             setattr(facture, key, value)
+
+        # Le comptable prend la main : une extraction tardive n'écrasera pas sa saisie
+        if facture.statut in (StatutFacture.RECUE, StatutFacture.OCR_EN_COURS, StatutFacture.ECHEC_EXTRACTION):
+            facture.statut = StatutFacture.A_VALIDER
+            facture.motif_echec = None
+
+        doublon = await self.facture_repo.find_duplicate(facture)
+        facture.doublon_de = doublon.id if doublon else None
 
         if data.lignes is not None:
             await self.facture_repo.replace_lignes(
@@ -268,8 +287,29 @@ class FactureService:
                 detail="Facture introuvable",
             )
 
+        _ensure_not_locked(facture)
+
         action = data.action.strip().upper()
         if action == "VALIDER":
+            if facture.statut in (StatutFacture.RECUE, StatutFacture.OCR_EN_COURS):
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="Facture encore en cours de lecture : attendez la fin du traitement ou saisissez-la",
+                )
+            if facture.montant_ttc is None:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail="Le montant TTC est obligatoire pour valider une facture",
+                )
+            doublon = await self.facture_repo.find_duplicate(facture)
+            if doublon is not None and doublon.statut == StatutFacture.VALIDEE:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail=(
+                        f"Doublon : la facture {facture.numero_facture} de {facture.fournisseur} "
+                        "a déjà été validée pour ce client"
+                    ),
+                )
             facture.statut = StatutFacture.VALIDEE
             facture.validee_par = user_id
             facture.validee_le = datetime.now(timezone.utc)

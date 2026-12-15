@@ -9,7 +9,9 @@ from app.repositories.facture_repository import FactureRepository
 from app.services.facture_service import FactureService
 from app.services.storage_service import StorageService
 from fastapi import Depends
-from shared.security import TokenPayload, get_current_user
+import uuid
+
+from shared.security import Role, TokenPayload, get_current_user
 from sqlalchemy.ext.asyncio import AsyncSession
 
 _storage_service = StorageService()
@@ -21,8 +23,11 @@ def get_storage_service() -> StorageService:
 
 def get_facture_repository(
     session: Annotated[AsyncSession, Depends(get_db)],
+    current_user: Annotated[TokenPayload, Depends(get_current_user)],
 ) -> FactureRepository:
-    return FactureRepository(session)
+    # Un comptable ne voit que ses clients (et ceux qui ne sont affectés à personne)
+    comptable = uuid.UUID(current_user.sub) if current_user.role == Role.COMPTABLE else None
+    return FactureRepository(session, comptable_user_id=comptable)
 
 
 def get_facture_service(

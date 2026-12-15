@@ -71,42 +71,8 @@ export class AuthService {
       mot_de_passe: password,
       password: password
     }).pipe(
-      catchError(err => {
-        // En mode local/démo ou si le backend est injoignable, authentifier avec les comptes de démonstration
-        const lowerEmail = email.toLowerCase().trim();
-        if (
-          (lowerEmail === 'admin@cabinet.fr' && password === 'Admin1234!') ||
-          (lowerEmail === 'admin@comptascan.fr' && password === 'Admin1234!')
-        ) {
-          return of(this.getDemoToken(email, Role.ADMIN_CABINET));
-        }
-        if (
-          (lowerEmail === 'comptable@cabinet.fr' && password === 'Compta1234!') ||
-          (lowerEmail === 'demo@comptascan.fr' && password === 'Compta1234!')
-        ) {
-          return of(this.getDemoToken(email, Role.COMPTABLE));
-        }
-        if (
-          (lowerEmail === 'client@entreprise.fr' && password === 'Client1234!')
-        ) {
-          return of(this.getDemoToken(email, Role.CLIENT));
-        }
-        return throwError(() => err);
-      }),
       tap(response => this.startSession(response, email))
     );
-  }
-
-  private getDemoToken(email: string, role: Role): TokenResponse {
-    return {
-      access_token: 'demo-jwt-token-' + role.toLowerCase(),
-      refresh_token: 'demo-refresh-token-' + role.toLowerCase(),
-      token_type: 'bearer',
-      expires_in: 900,
-      role: role,
-      cabinet_id: 'cab-00000000-0000-0000-0000-000000000001',
-      user_id: 'usr-00000000-0000-0000-0000-000000000001'
-    };
   }
 
   /** Enregistre les jetons et l'utilisateur, puis complète le profil via /me */

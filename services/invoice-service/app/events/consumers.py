@@ -11,9 +11,11 @@ from app.models.facture import StatutFacture
 from app.repositories.facture_repository import FactureRepository
 from pydantic import ValidationError
 from shared.events import (
+    QUEUE_CLIENT_ASSIGNED,
     QUEUE_CLIENT_STATUS_CHANGED,
     QUEUE_INVOICE_EXTRACTED,
     QUEUE_INVOICE_FAILED,
+    ClientAssigned,
     ClientStatusChanged,
     InvoiceExtracted,
     InvoiceFailed,
@@ -80,6 +82,8 @@ async def _apply_extraction(session: AsyncSession, event: InvoiceExtracted) -> N
         else None
     )
 
+    doublon = await repo.find_duplicate(facture)
+    facture.doublon_de = doublon.id if doublon else None
     await repo.update(facture)
 
     # Historique de l'extraction (score de confiance affiché côté web)
@@ -162,6 +166,20 @@ async def handle_client_status_changed(
     logger.info("client_access_updated", client_id=str(event.client_id), statut=event.statut)
 
 
+async def handle_client_assigned(event: ClientAssigned, session: AsyncSession | None = None) -> None:
+    """Met à jour le comptable affecté au client (périmètre de visibilité des factures)."""
+    if session is not None:
+        await FactureRepository(session).set_client_comptable(
+            event.client_id, event.cabinet_id, event.comptable_user_id
+        )
+    else:
+        async with db_module.async_session_maker() as new_session:
+            await FactureRepository(new_session).set_client_comptable(
+                event.client_id, event.cabinet_id, event.comptable_user_id
+            )
+    logger.info("client_assignment_updated", client_id=str(event.client_id))
+
+
 async def start_extracted_consumer() -> None:
     """Écoute invoice.extracted et client.status_changed (tâche de fond du service)."""
     if not _HAS_AIO_PIKA:
@@ -205,10 +223,19 @@ async def start_extracted_consumer() -> None:
                 logger.error("client_status_processing_error", error=str(exc))
                 await park_dead_letter(connection, f"invoice-service.{QUEUE_CLIENT_STATUS_CHANGED}", message.body, str(exc))
 
+    async def _on_assigned(message) -> None:
+        async with message.process():
+            try:
+                await handle_client_assigned(ClientAssigned.model_validate_json(message.body))
+            except Exception as exc:
+                logger.error("client_assigned_processing_error", error=str(exc))
+                await park_dead_letter(connection, f"invoice-service.{QUEUE_CLIENT_ASSIGNED}", message.body, str(exc))
+
     for routing_key, callback in (
         (QUEUE_INVOICE_EXTRACTED, _on_extracted),
         (QUEUE_CLIENT_STATUS_CHANGED, _on_status),
         (QUEUE_INVOICE_FAILED, _on_failed),
+        (QUEUE_CLIENT_ASSIGNED, _on_assigned),
     ):
         queue = await declare_bound_queue(channel, f"invoice-service.{routing_key}", routing_key)
         await queue.consume(callback)

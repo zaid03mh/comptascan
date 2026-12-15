@@ -6,13 +6,23 @@ import uuid
 from typing import Sequence
 
 from app.models.client import Client, StatutClient
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 
 class ClientRepository:
-    def __init__(self, session: AsyncSession) -> None:
+    def __init__(self, session: AsyncSession, comptable_scope: uuid.UUID | None = None) -> None:
+        """``comptable_scope`` (fiche comptable de l'utilisateur COMPTABLE) : seuls ses clients et
+        les clients non affectés sont visibles. None = tout le cabinet (administrateur)."""
         self.session = session
+        self.comptable_scope = comptable_scope
+
+    def _scope(self, query):
+        if self.comptable_scope is None:
+            return query
+        return query.where(
+            or_(Client.comptable_affecte_id.is_(None), Client.comptable_affecte_id == self.comptable_scope)
+        )
 
     async def get_by_id(self, client_id: uuid.UUID) -> Client | None:
         result = await self.session.execute(
@@ -24,9 +34,11 @@ class ClientRepository:
         self, client_id: uuid.UUID, cabinet_id: uuid.UUID
     ) -> Client | None:
         result = await self.session.execute(
-            select(Client).where(
-                Client.id == client_id,
-                Client.cabinet_id == cabinet_id,
+            self._scope(
+                select(Client).where(
+                    Client.id == client_id,
+                    Client.cabinet_id == cabinet_id,
+                )
             )
         )
         return result.scalar_one_or_none()
@@ -43,7 +55,7 @@ class ClientRepository:
         if comptable_id is not None:
             query = query.where(Client.comptable_affecte_id == comptable_id)
 
-        query = query.order_by(Client.nom.asc())
+        query = self._scope(query).order_by(Client.nom.asc())
         result = await self.session.execute(query)
         return result.scalars().all()
 

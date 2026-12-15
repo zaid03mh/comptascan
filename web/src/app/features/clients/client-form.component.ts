@@ -1,9 +1,13 @@
-import { Component, inject } from '@angular/core';
+import { Component, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { ClientsService } from './clients.service';
 import { Client, ClientCreatePayload } from '../../core/models/client.model';
+import { Comptable } from '../../core/models/cabinet.model';
+import { Role } from '../../core/models/user.model';
+import { AuthService } from '../../core/auth/auth.service';
+import { ApiService } from '../../core/services/api.service';
 
 @Component({
   selector: 'app-client-form',
@@ -66,6 +70,14 @@ import { Client, ClientCreatePayload } from '../../core/models/client.model';
             <label class="form-label" for="registre_commerce">Registre du commerce (RC)</label>
             <input id="registre_commerce" type="text" formControlName="registre_commerce" class="form-control" placeholder="Ex : 12345 Casablanca" />
           </div>
+        </div>
+
+        <div class="form-group" *ngIf="isAdmin && comptables.length > 0">
+          <label class="form-label" for="comptable_affecte_id">Comptable affecté</label>
+          <select id="comptable_affecte_id" formControlName="comptable_affecte_id" class="form-control">
+            <option value="">Aucun (visible par tous les collaborateurs)</option>
+            <option *ngFor="let c of comptables" [value]="c.id">{{ c.prenom }} {{ c.nom }}</option>
+          </select>
         </div>
 
         <div class="form-group">
@@ -184,9 +196,22 @@ import { Client, ClientCreatePayload } from '../../core/models/client.model';
     }
   `]
 })
-export class ClientFormComponent {
+export class ClientFormComponent implements OnInit {
   private fb = inject(FormBuilder);
   private clientsService = inject(ClientsService);
+  private api = inject(ApiService);
+  public isAdmin = inject(AuthService).hasRole(Role.ADMIN_CABINET);
+  public comptables: Comptable[] = [];
+
+  ngOnInit(): void {
+    // Seul l'administrateur affecte un client à un collaborateur
+    if (this.isAdmin) {
+      this.api.get<Comptable[]>('/api/comptables').subscribe({
+        next: list => (this.comptables = list.filter(c => c.actif)),
+        error: () => (this.comptables = [])
+      });
+    }
+  }
   private dialogRef = inject(MatDialogRef<ClientFormComponent>);
 
   public clientForm: FormGroup = this.fb.group({
@@ -194,6 +219,7 @@ export class ClientFormComponent {
     ice: ['', [Validators.pattern(/^\d{15}$/)]],
     identifiant_fiscal: ['', [Validators.pattern(/^\d{6,15}$/)]],
     registre_commerce: [''],
+    comptable_affecte_id: [''],
     email_contact: ['', [Validators.required, Validators.email]],
     telephone: ['']
   });
@@ -231,6 +257,7 @@ export class ClientFormComponent {
       ice: raw.ice || null,
       identifiant_fiscal: raw.identifiant_fiscal || null,
       registre_commerce: raw.registre_commerce?.trim() || null,
+      comptable_affecte_id: raw.comptable_affecte_id || null,
       telephone: raw.telephone || null
     };
 

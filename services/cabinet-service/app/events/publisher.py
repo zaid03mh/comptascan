@@ -11,8 +11,10 @@ from datetime import datetime, timezone
 
 from app.models.outbox import OutboxEvent
 from shared.events import (
+    QUEUE_CLIENT_ASSIGNED,
     QUEUE_CLIENT_STATUS_CHANGED,
     QUEUE_CLIENT_SUSPENDED,
+    ClientAssigned,
     ClientStatusChanged,
     ClientSuspended,
 )
@@ -52,3 +54,19 @@ def enqueue_client_status_changed(
         changed_at=datetime.now(timezone.utc),
     )
     enqueue(session, OutboxEvent, QUEUE_CLIENT_STATUS_CHANGED, event)
+
+
+def enqueue_client_assigned(
+    session: AsyncSession,
+    client_id: uuid.UUID,
+    cabinet_id: uuid.UUID,
+    comptable_user_id: uuid.UUID | None,
+) -> None:
+    """client.assigned (consommé par invoice-service : périmètre de visibilité des factures)."""
+    event = ClientAssigned(
+        client_id=client_id,
+        cabinet_id=cabinet_id,
+        comptable_user_id=comptable_user_id,
+        assigned_at=datetime.now(timezone.utc),
+    )
+    enqueue(session, OutboxEvent, QUEUE_CLIENT_ASSIGNED, event)

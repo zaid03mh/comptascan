@@ -34,6 +34,8 @@ export interface ClientCreatePayload {
   identifiant_fiscal?: string | null;
   registre_commerce?: string | null;
   telephone?: string | null;
+  /** Fiche du collaborateur affecté (réservé à l'administrateur du cabinet) */
+  comptable_affecte_id?: string | null;
   /** Compte utilisateur CLIENT créé par l'invitation (POST /api/auth/invite) */
   user_id?: string;
 }

@@ -12,6 +12,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.events.consumers import handle_invoice_extracted
 from app.models.facture import Facture, StatutFacture
 from shared.events import InvoiceExtracted
+from shared.security import Role
+from tests.conftest import create_test_token
 
 
 JPEG_MAGIC = b"\xff\xd8\xff\xe0"
@@ -576,3 +578,78 @@ def test_journal_achats_pcgnm_balanced_and_validated_only():
     debit = sum(float(r[5].replace(",", ".")) for r in rows if r[5])
     credit = sum(float(r[6].replace(",", ".")) for r in rows if r[6])
     assert round(debit, 2) == round(credit, 2) == 478.8
+
+
+# ── Règles métier : verrou, doublons, périmètre comptable ──────────
+
+
+async def _facture_a_valider(db_session, cabinet_id, client_id, numero="F-001", fournisseur="Maroc Telecom"):
+    facture = await _new_facture(db_session, cabinet_id, client_id, statut=StatutFacture.A_VALIDER)
+    facture.numero_facture, facture.fournisseur = numero, fournisseur
+    facture.montant_ht, facture.montant_tva, facture.montant_ttc = 100.0, 20.0, 120.0
+    await db_session.commit()
+    return facture
+
+
+@pytest.mark.asyncio
+async def test_validated_invoice_is_locked(
+    client: AsyncClient, db_session: AsyncSession, comptable_auth_headers: dict[str, str],
+    cabinet_id: uuid.UUID, client_user_id: uuid.UUID,
+):
+    facture = await _facture_a_valider(db_session, cabinet_id, client_user_id)
+    url = f"/api/factures/{facture.id}"
+    assert (await client.post(f"{url}/valider", headers=comptable_auth_headers, json={"action": "VALIDER"})).status_code == 200
+
+    assert (await client.put(url, headers=comptable_auth_headers, json={"montant_ttc": 1.0})).status_code == 409
+    assert (await client.post(f"{url}/valider", headers=comptable_auth_headers,
+                              json={"action": "REJETER", "motif_rejet": "x"})).status_code == 409
+    assert (await client.get(url, headers=comptable_auth_headers)).json()["montant_ttc"] == 120.0
+
+
+@pytest.mark.asyncio
+async def test_duplicate_flagged_and_cannot_be_validated_twice(
+    client: AsyncClient, db_session: AsyncSession, comptable_auth_headers: dict[str, str],
+    cabinet_id: uuid.UUID, client_user_id: uuid.UUID,
+):
+    first = await _facture_a_valider(db_session, cabinet_id, client_user_id)
+    await client.post(f"/api/factures/{first.id}/valider", headers=comptable_auth_headers, json={"action": "VALIDER"})
+
+    second = await _facture_a_valider(db_session, cabinet_id, client_user_id, numero=" f-001 ", fournisseur="MAROC TELECOM")
+    corrected = await client.put(f"/api/factures/{second.id}", headers=comptable_auth_headers, json={"categorie": "Télécom"})
+    assert corrected.json()["doublon_de"] == str(first.id)
+
+    refused = await client.post(f"/api/factures/{second.id}/valider", headers=comptable_auth_headers, json={"action": "VALIDER"})
+    assert refused.status_code == 409 and "Doublon" in refused.json()["detail"]
+    # Le rejet reste possible (c'est justement le bon traitement d'un doublon)
+    rejected = await client.post(f"/api/factures/{second.id}/valider", headers=comptable_auth_headers,
+                                 json={"action": "REJETER", "motif_rejet": "Doublon"})
+    assert rejected.status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_comptable_only_sees_own_and_unassigned_clients(
+    client: AsyncClient, db_session: AsyncSession, comptable_auth_headers: dict[str, str],
+    cabinet_id: uuid.UUID, client_user_id: uuid.UUID, comptable_user_id: uuid.UUID,
+):
+    from app.events.consumers import handle_client_assigned
+    from shared.events import ClientAssigned
+
+    autre_comptable = uuid.uuid4()
+    client_a_moi, client_autre, client_libre = client_user_id, uuid.uuid4(), uuid.uuid4()
+    now = datetime.now(timezone.utc)
+    await handle_client_assigned(ClientAssigned(client_id=client_a_moi, cabinet_id=cabinet_id,
+                                                comptable_user_id=comptable_user_id, assigned_at=now), session=db_session)
+    await handle_client_assigned(ClientAssigned(client_id=client_autre, cabinet_id=cabinet_id,
+                                                comptable_user_id=autre_comptable, assigned_at=now), session=db_session)
+
+    mine = await _new_facture(db_session, cabinet_id, client_a_moi)
+    other = await _new_facture(db_session, cabinet_id, client_autre)
+    free = await _new_facture(db_session, cabinet_id, client_libre)
+
+    ids = {f["id"] for f in (await client.get("/api/factures", headers=comptable_auth_headers)).json()}
+    assert ids == {str(mine.id), str(free.id)}
+    assert (await client.get(f"/api/factures/{other.id}", headers=comptable_auth_headers)).status_code == 404
+
+    # L'administrateur du cabinet voit tout
+    admin = {"Authorization": f"Bearer {create_test_token(user_id=uuid.uuid4(), cabinet_id=cabinet_id, role=Role.ADMIN_CABINET)}"}
+    assert len((await client.get("/api/factures", headers=admin)).json()) == 3

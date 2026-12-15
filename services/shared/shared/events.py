@@ -5,6 +5,8 @@ from __future__ import annotations
 from datetime import datetime
 from uuid import UUID
 
+from typing import Optional
+
 from pydantic import BaseModel, Field
 
 # ── Queue / routing-key constants ──────────────────
@@ -15,6 +17,7 @@ QUEUE_INVOICE_EXTRACTED = "invoice.extracted"
 QUEUE_CLIENT_SUSPENDED = "client.suspended"
 QUEUE_CLIENT_STATUS_CHANGED = "client.status_changed"
 QUEUE_INVOICE_FAILED = "invoice.failed"
+QUEUE_CLIENT_ASSIGNED = "client.assigned"
 
 # Messages qu'aucun service n'a pu traiter : conservés ici pour analyse / rejeu
 DEAD_LETTER_QUEUE = "comptascan.dead-letters"
@@ -28,6 +31,7 @@ ALL_QUEUES = [
     QUEUE_CLIENT_SUSPENDED,
     QUEUE_CLIENT_STATUS_CHANGED,
     QUEUE_INVOICE_FAILED,
+    QUEUE_CLIENT_ASSIGNED,
 ]
 
 
@@ -89,6 +93,20 @@ class InvoiceFailed(BaseModel):
     stage: str  # "ocr" | "extraction"
     reason: str
     failed_at: datetime
+
+
+class ClientAssigned(BaseModel):
+    """Emitted by cabinet-service when a client's assigned comptable changes.
+
+    ``comptable_user_id`` is the comptable's user account id (the ``sub`` of their JWT),
+    or None when the client is no longer assigned (visible to every comptable of the cabinet).
+    """
+
+    event: str = Field(default=QUEUE_CLIENT_ASSIGNED, frozen=True)
+    client_id: UUID
+    cabinet_id: UUID
+    comptable_user_id: Optional[UUID] = None
+    assigned_at: datetime
 
 
 class ClientSuspended(BaseModel):

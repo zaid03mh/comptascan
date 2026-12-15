@@ -34,7 +34,12 @@ import { ComptableFormComponent } from './comptable-form.component';
           <span>Chargement des collaborateurs...</span>
         </div>
 
-        <div *ngIf="!isLoading && comptables.length === 0">
+        <div *ngIf="errorMessage" class="error-banner">
+          <span class="material-icons-outlined">error_outline</span>
+          <span>{{ errorMessage }}</span>
+        </div>
+
+        <div *ngIf="!isLoading && !errorMessage && comptables.length === 0">
           <app-empty-state
             icon="badge"
             title="Aucun collaborateur"
@@ -201,6 +206,7 @@ export class ComptablesComponent implements OnInit {
   public Role = Role;
   public comptables: Comptable[] = [];
   public isLoading = true;
+  public errorMessage: string | null = null;
 
   ngOnInit(): void {
     this.loadComptables();
@@ -214,45 +220,9 @@ export class ComptablesComponent implements OnInit {
         this.isLoading = false;
       },
       error: () => {
-        this.comptables = [
-          {
-            id: 'c-01',
-            cabinet_id: 'cab-01',
-            user_id: 'usr-01',
-            nom: 'Dupont',
-            prenom: 'Jean',
-            email: 'j.dupont@cabinet.fr',
-            role: Role.ADMIN_CABINET,
-            actif: true,
-            created_at: new Date(Date.now() - 365 * 86400000).toISOString(),
-            updated_at: new Date(Date.now() - 365 * 86400000).toISOString()
-          },
-          {
-            id: 'c-02',
-            cabinet_id: 'cab-01',
-            user_id: 'usr-02',
-            nom: 'Martin',
-            prenom: 'Sophie',
-            email: 's.martin@cabinet.fr',
-            role: Role.COMPTABLE,
-            actif: true,
-            created_at: new Date(Date.now() - 180 * 86400000).toISOString(),
-            updated_at: new Date(Date.now() - 180 * 86400000).toISOString()
-          },
-          {
-            id: 'c-03',
-            cabinet_id: 'cab-01',
-            user_id: 'usr-03',
-            nom: 'Bernard',
-            prenom: 'Thomas',
-            email: 't.bernard@cabinet.fr',
-            role: Role.COMPTABLE,
-            actif: true,
-            created_at: new Date(Date.now() - 45 * 86400000).toISOString(),
-            updated_at: new Date(Date.now() - 45 * 86400000).toISOString()
-          }
-        ];
+        this.comptables = [];
         this.isLoading = false;
+        this.errorMessage = 'Impossible de charger les collaborateurs.';
       }
     });
   }

@@ -11,14 +11,26 @@ from app.models.client_access import ClientAccess
 from app.models.extraction import Extraction
 from app.models.facture import Facture, StatutFacture
 from app.models.ligne_facture import LigneFacture
-from sqlalchemy import delete, desc, select
+from sqlalchemy import delete, desc, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 
 class FactureRepository:
-    def __init__(self, session: AsyncSession) -> None:
+    def __init__(self, session: AsyncSession, comptable_user_id: uuid.UUID | None = None) -> None:
+        """``comptable_user_id`` : si fourni (utilisateur COMPTABLE), seules les factures de ses
+        clients et des clients non affectés sont visibles ; les autres n'existent pas pour lui."""
         self.session = session
+        self.comptable_user_id = comptable_user_id
+
+    def _scope(self, stmt):
+        if self.comptable_user_id is None:
+            return stmt
+        clients_des_autres = select(ClientAccess.client_id).where(
+            ClientAccess.comptable_user_id.is_not(None),
+            ClientAccess.comptable_user_id != self.comptable_user_id,
+        )
+        return stmt.where(Facture.client_id.not_in(clients_des_autres))
 
     async def get_by_id(self, facture_id: uuid.UUID) -> Facture | None:
         stmt = (
@@ -48,7 +60,7 @@ class FactureRepository:
                 selectinload(Facture.audit_logs),
             )
         )
-        result = await self.session.execute(stmt)
+        result = await self.session.execute(self._scope(stmt))
         return result.scalar_one_or_none()
 
     async def list_factures(
@@ -73,7 +85,7 @@ class FactureRepository:
         if search:
             query = query.where(Facture.fournisseur.ilike(f"%{search}%"))
 
-        query = query.order_by(desc(Facture.created_at))
+        query = self._scope(query).order_by(desc(Facture.created_at))
         result = await self.session.execute(query)
         return result.scalars().all()
 
@@ -128,6 +140,37 @@ class FactureRepository:
 
         await self.session.commit()
         return new_lignes
+
+    async def find_duplicate(self, facture: Facture) -> Facture | None:
+        """Facture du même client, même fournisseur et même numéro (hors rejetées)."""
+        if not facture.numero_facture or not facture.fournisseur:
+            return None
+        stmt = (
+            select(Facture)
+            .where(
+                Facture.cabinet_id == facture.cabinet_id,
+                Facture.client_id == facture.client_id,
+                Facture.id != facture.id,
+                Facture.statut != StatutFacture.REJETEE,
+                func.lower(func.trim(Facture.numero_facture)) == facture.numero_facture.strip().lower(),
+                func.lower(func.trim(Facture.fournisseur)) == facture.fournisseur.strip().lower(),
+            )
+            .order_by(Facture.created_at)
+            .limit(1)
+        )
+        return (await self.session.execute(stmt)).scalar_one_or_none()
+
+    async def set_client_comptable(
+        self, client_id: uuid.UUID, cabinet_id: uuid.UUID, comptable_user_id: uuid.UUID | None
+    ) -> None:
+        access = await self.session.get(ClientAccess, client_id)
+        if access is None:
+            access = ClientAccess(client_id=client_id, cabinet_id=cabinet_id, statut="ACTIF")
+            self.session.add(access)
+        elif access.cabinet_id != cabinet_id:
+            return
+        access.comptable_user_id = comptable_user_id
+        await self.session.commit()
 
     async def get_client_access(self, client_id: uuid.UUID) -> ClientAccess | None:
         return await self.session.get(ClientAccess, client_id)

@@ -102,6 +102,13 @@ import { ConfirmDialogComponent } from '../../shared/components/confirm-dialog/c
                   <span *ngIf="confidenceScore === null">Pas encore d'extraction IA</span>
                   <span *ngIf="heuristicExtraction"> · lecture automatique sans IA, à vérifier champ par champ</span>
                 </div>
+                <div class="ai-desc" *ngIf="facture.doublon_de" style="color: var(--color-danger)">
+                  Doublon probable : une autre facture de ce client porte le même fournisseur et le même numéro.
+                  <a [routerLink]="['/factures', facture.doublon_de]">Voir la facture d'origine</a>
+                </div>
+                <div class="ai-desc" *ngIf="facture.statut === StatutFacture.VALIDEE">
+                  Facture validée : elle est verrouillée et n'est plus modifiable.
+                </div>
                 <div class="ai-desc" *ngIf="facture.motif_echec" style="color: var(--color-danger)">
                   {{ facture.motif_echec }}
                 </div>
@@ -211,7 +218,7 @@ import { ConfirmDialogComponent } from '../../shared/components/confirm-dialog/c
                 type="button"
                 class="btn btn-danger"
                 (click)="openRejetDialog()"
-                [disabled]="isSaving || facture.statut === StatutFacture.REJETEE">
+                [disabled]="isSaving || facture.statut === StatutFacture.REJETEE || facture.statut === StatutFacture.VALIDEE">
                 <span class="material-icons-outlined">cancel</span>
                 <span>Rejeter la pièce</span>
               </button>
@@ -230,7 +237,7 @@ import { ConfirmDialogComponent } from '../../shared/components/confirm-dialog/c
                   type="button"
                   class="btn btn-secondary"
                   (click)="enregistrer()"
-                  [disabled]="isSaving || form.pristine">
+                  [disabled]="isSaving || form.pristine || facture.statut === StatutFacture.VALIDEE">
                   <span class="material-icons-outlined">save</span>
                   <span>Enregistrer</span>
                 </button>

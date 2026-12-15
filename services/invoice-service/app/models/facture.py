@@ -81,6 +81,8 @@ class Facture(Base):
     motif_rejet: Mapped[str | None] = mapped_column(Text, nullable=True)
     # Pourquoi l'OCR ou l'extraction a échoué (affiché au comptable)
     motif_echec: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Autre facture du même client, même fournisseur et même numéro (doublon probable)
+    doublon_de: Mapped[uuid.UUID | None] = mapped_column(Uuid, nullable=True)
 
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),

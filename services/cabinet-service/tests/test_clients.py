@@ -164,3 +164,47 @@ async def test_client_ice_must_have_15_digits(
     assert ok.status_code == 201
     assert ok.json()["ice"] == "001525487000012"
     assert ok.json()["identifiant_fiscal"] == "40123456"
+
+
+@pytest.mark.asyncio
+async def test_comptable_portfolio_scope_and_assignment(
+    client: AsyncClient, sample_cabinet: Cabinet, admin_auth_headers: dict[str, str], db_session
+):
+    from app.models.comptable import Comptable
+    from app.models.outbox import OutboxEvent
+    from sqlalchemy import select
+
+    fiches, headers = {}, {}
+    for nom in ("amina", "youssef"):
+        user_id = uuid.uuid4()
+        fiche = Comptable(cabinet_id=sample_cabinet.id, user_id=user_id, email=f"{nom}@cab.ma", nom=nom, prenom=nom)
+        db_session.add(fiche)
+        await db_session.commit()
+        fiches[nom] = fiche.id
+        token = create_test_token(user_id=user_id, cabinet_id=sample_cabinet.id, role=Role.COMPTABLE)
+        headers[nom] = {"Authorization": f"Bearer {token}"}
+
+    def payload(nom, **extra):
+        return {"cabinet_id": str(sample_cabinet.id), "nom": nom, "email_contact": f"{nom.lower()}@x.ma", **extra}
+
+    # L'admin affecte ; un comptable qui crée un client en devient le comptable
+    a = await client.post("/api/clients", headers=admin_auth_headers,
+                          json=payload("Atlas", comptable_affecte_id=str(fiches["amina"])))
+    assert a.status_code == 201
+    libre = await client.post("/api/clients", headers=admin_auth_headers, json=payload("Libre"))
+    y = await client.post("/api/clients", headers=headers["youssef"], json=payload("Rif"))
+    assert y.json()["comptable_affecte_id"] == str(fiches["youssef"])
+
+    noms = lambda r: sorted(c["nom"] for c in r.json())  # noqa: E731
+    assert noms(await client.get("/api/clients", headers=headers["amina"])) == ["Atlas", "Libre"]
+    assert noms(await client.get("/api/clients", headers=headers["youssef"])) == ["Libre", "Rif"]
+    assert len((await client.get("/api/clients", headers=admin_auth_headers)).json()) == 3
+    assert (await client.get(f"/api/clients/{a.json()['id']}", headers=headers["youssef"])).status_code == 404
+
+    # Seul l'admin réaffecte
+    forbidden = await client.put(f"/api/clients/{libre.json()['id']}", headers=headers["amina"],
+                                 json={"comptable_affecte_id": str(fiches["amina"])})
+    assert forbidden.status_code == 403
+
+    events = (await db_session.execute(select(OutboxEvent).where(OutboxEvent.routing_key == "client.assigned"))).scalars().all()
+    assert len(events) == 2

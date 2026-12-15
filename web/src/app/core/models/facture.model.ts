@@ -56,6 +56,7 @@ export interface Facture extends FactureListItem {
   validee_le?: string | null;
   motif_rejet?: string | null;
   motif_echec?: string | null;
+  doublon_de?: string | null;
   updated_at: string;
   lignes: LigneFacture[];
   extractions: Extraction[];
