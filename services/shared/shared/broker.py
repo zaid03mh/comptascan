@@ -9,7 +9,7 @@ import aio_pika
 from aio_pika import DeliveryMode, ExchangeType, Message
 from pydantic import BaseModel
 
-from .events import EXCHANGE_NAME
+from .events import DEAD_LETTER_QUEUE, EXCHANGE_NAME
 from .logging import get_logger
 
 logger = get_logger(__name__)
@@ -108,3 +108,31 @@ async def consume_events(
 
     logger.info("consuming_started", queue=queue_name, routing_key=routing_key)
     await queue.consume(callback)
+
+
+async def park_dead_letter(
+    connection: aio_pika.abc.AbstractRobustConnection,
+    origin_queue: str,
+    body: bytes,
+    error: str,
+) -> None:
+    """Range un message impossible à traiter dans la file des messages en échec.
+
+    Rien n'est perdu en silence : le message d'origine est conservé tel quel, avec
+    la file d'où il vient et l'erreur, pour être analysé ou republié à la main.
+    """
+    try:
+        async with connection.channel() as channel:
+            await channel.declare_queue(DEAD_LETTER_QUEUE, durable=True)
+            await channel.default_exchange.publish(
+                Message(
+                    body=body,
+                    delivery_mode=DeliveryMode.PERSISTENT,
+                    content_type="application/json",
+                    headers={"x-origin-queue": origin_queue, "x-error": error[:500]},
+                ),
+                routing_key=DEAD_LETTER_QUEUE,
+            )
+        logger.warning("message_dead_lettered", origin_queue=origin_queue, error=error[:200])
+    except Exception as exc:  # dernier recours : au moins une trace exploitable
+        logger.error("dead_letter_failed", origin_queue=origin_queue, error=str(exc), body=body[:500])

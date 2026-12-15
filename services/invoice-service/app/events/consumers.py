@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 
 import app.core.database as db_module
+from app.models.audit_log import AuditLog
 from app.models.extraction import Extraction
 from app.models.facture import StatutFacture
 from app.repositories.facture_repository import FactureRepository
@@ -12,8 +13,10 @@ from pydantic import ValidationError
 from shared.events import (
     QUEUE_CLIENT_STATUS_CHANGED,
     QUEUE_INVOICE_EXTRACTED,
+    QUEUE_INVOICE_FAILED,
     ClientStatusChanged,
     InvoiceExtracted,
+    InvoiceFailed,
 )
 from shared.logging import get_logger
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -21,11 +24,18 @@ from sqlalchemy.ext.asyncio import AsyncSession
 logger = get_logger(__name__)
 
 try:
-    from shared.broker import connect, declare_bound_queue
+    from shared.broker import connect, declare_bound_queue, park_dead_letter
 
     _HAS_AIO_PIKA = True
 except ImportError:
     _HAS_AIO_PIKA = False
+
+
+_EN_TRAITEMENT_OU_ECHEC = (
+    StatutFacture.RECUE,
+    StatutFacture.OCR_EN_COURS,
+    StatutFacture.ECHEC_EXTRACTION,
+)
 
 
 async def handle_invoice_extracted(
@@ -46,6 +56,10 @@ async def _apply_extraction(session: AsyncSession, event: InvoiceExtracted) -> N
     if not facture:
         logger.warning("facture_not_found_for_extraction", invoice_id=str(event.invoice_id))
         return
+    # Une extraction tardive n'écrase jamais le travail du comptable (correction, validation)
+    if facture.statut not in (*_EN_TRAITEMENT_OU_ECHEC,):
+        logger.info("extraction_ignored_already_handled", invoice_id=str(facture.id), statut=facture.statut)
+        return
 
     facture.fournisseur = event.fournisseur or facture.fournisseur
     facture.numero_facture = event.numero or facture.numero_facture
@@ -60,6 +74,11 @@ async def _apply_extraction(session: AsyncSession, event: InvoiceExtracted) -> N
         event.montant_ttc is None and event.montant_ht is None and not event.fournisseur
     )
     facture.statut = StatutFacture.ECHEC_EXTRACTION if nothing_extracted else StatutFacture.A_VALIDER
+    facture.motif_echec = (
+        "Aucune donnée exploitable n'a pu être lue sur la pièce : saisie manuelle nécessaire."
+        if nothing_extracted
+        else None
+    )
 
     await repo.update(facture)
 
@@ -86,6 +105,46 @@ async def _apply_extraction(session: AsyncSession, event: InvoiceExtracted) -> N
         invoice_id=str(facture.id),
         statut=facture.statut,
     )
+
+
+# Une facture n'est mise en échec que si elle était encore en traitement automatique :
+# un comptable qui l'a déjà corrigée ou validée garde la main.
+_EN_TRAITEMENT = (StatutFacture.RECUE, StatutFacture.OCR_EN_COURS)
+
+
+async def handle_invoice_failed(event: InvoiceFailed, session: AsyncSession | None = None) -> None:
+    """Rend visible l'échec du pipeline : statut ECHEC_EXTRACTION, motif et trace d'audit."""
+    if session is not None:
+        await _apply_failure(session, event)
+    else:
+        async with db_module.async_session_maker() as new_session:
+            await _apply_failure(new_session, event)
+
+
+async def _apply_failure(session: AsyncSession, event: InvoiceFailed) -> None:
+    repo = FactureRepository(session)
+    facture = await repo.get_by_id_and_cabinet(event.invoice_id, event.cabinet_id)
+    if not facture:
+        logger.warning("facture_not_found_for_failure", invoice_id=str(event.invoice_id))
+        return
+    if facture.statut not in _EN_TRAITEMENT:
+        logger.info("failure_ignored_already_handled", invoice_id=str(facture.id), statut=facture.statut)
+        return
+
+    etape = "lecture (OCR)" if event.stage == "ocr" else "extraction des données"
+    facture.statut = StatutFacture.ECHEC_EXTRACTION
+    facture.motif_echec = f"Échec de l'{etape} : {event.reason}"[:1000]
+    await repo.update(facture)
+    await repo.add_audit_log(
+        AuditLog(
+            cabinet_id=facture.cabinet_id,
+            facture_id=facture.id,
+            user_id=None,
+            action="ECHEC_TRAITEMENT",
+            details=facture.motif_echec,
+        )
+    )
+    logger.warning("invoice_marked_failed", invoice_id=str(facture.id), stage=event.stage)
 
 
 async def handle_client_status_changed(
@@ -123,8 +182,18 @@ async def start_extracted_consumer() -> None:
                 await handle_invoice_extracted(InvoiceExtracted.model_validate_json(message.body))
             except ValidationError as err:
                 logger.error("invalid_message_payload", error=str(err))
+                await park_dead_letter(connection, f"invoice-service.{QUEUE_INVOICE_EXTRACTED}", message.body, str(err))
             except Exception as exc:
                 logger.error("invoice_extracted_processing_error", error=str(exc))
+                await park_dead_letter(connection, f"invoice-service.{QUEUE_INVOICE_EXTRACTED}", message.body, str(exc))
+
+    async def _on_failed(message) -> None:
+        async with message.process():
+            try:
+                await handle_invoice_failed(InvoiceFailed.model_validate_json(message.body))
+            except Exception as exc:
+                logger.error("invoice_failed_processing_error", error=str(exc))
+                await park_dead_letter(connection, f"invoice-service.{QUEUE_INVOICE_FAILED}", message.body, str(exc))
 
     async def _on_status(message) -> None:
         async with message.process():
@@ -134,10 +203,12 @@ async def start_extracted_consumer() -> None:
                 logger.error("invalid_message_payload", error=str(err))
             except Exception as exc:
                 logger.error("client_status_processing_error", error=str(exc))
+                await park_dead_letter(connection, f"invoice-service.{QUEUE_CLIENT_STATUS_CHANGED}", message.body, str(exc))
 
     for routing_key, callback in (
         (QUEUE_INVOICE_EXTRACTED, _on_extracted),
         (QUEUE_CLIENT_STATUS_CHANGED, _on_status),
+        (QUEUE_INVOICE_FAILED, _on_failed),
     ):
         queue = await declare_bound_queue(channel, f"invoice-service.{routing_key}", routing_key)
         await queue.consume(callback)

@@ -14,6 +14,10 @@ QUEUE_INVOICE_OCR_DONE = "invoice.ocr_done"
 QUEUE_INVOICE_EXTRACTED = "invoice.extracted"
 QUEUE_CLIENT_SUSPENDED = "client.suspended"
 QUEUE_CLIENT_STATUS_CHANGED = "client.status_changed"
+QUEUE_INVOICE_FAILED = "invoice.failed"
+
+# Messages qu'aucun service n'a pu traiter : conservés ici pour analyse / rejeu
+DEAD_LETTER_QUEUE = "comptascan.dead-letters"
 
 EXCHANGE_NAME = "comptascan.events"
 
@@ -23,6 +27,7 @@ ALL_QUEUES = [
     QUEUE_INVOICE_EXTRACTED,
     QUEUE_CLIENT_SUSPENDED,
     QUEUE_CLIENT_STATUS_CHANGED,
+    QUEUE_INVOICE_FAILED,
 ]
 
 
@@ -69,6 +74,21 @@ class InvoiceExtracted(BaseModel):
     # "llm" (Ollama) ou "heuristique" (repli regex quand le LLM ne répond pas)
     methode: str = "llm"
     extracted_at: datetime
+
+
+class InvoiceFailed(BaseModel):
+    """Emitted when a stage of the pipeline (ocr, extraction) cannot process an invoice.
+
+    Consumed by invoice-service, which moves the invoice to ECHEC_EXTRACTION so the
+    comptable sees it and can retry or enter it manually.
+    """
+
+    event: str = Field(default=QUEUE_INVOICE_FAILED, frozen=True)
+    invoice_id: UUID
+    cabinet_id: UUID
+    stage: str  # "ocr" | "extraction"
+    reason: str
+    failed_at: datetime
 
 
 class ClientSuspended(BaseModel):

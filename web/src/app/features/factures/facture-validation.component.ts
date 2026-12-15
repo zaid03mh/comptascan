@@ -102,6 +102,9 @@ import { ConfirmDialogComponent } from '../../shared/components/confirm-dialog/c
                   <span *ngIf="confidenceScore === null">Pas encore d'extraction IA</span>
                   <span *ngIf="heuristicExtraction"> · lecture automatique sans IA, à vérifier champ par champ</span>
                 </div>
+                <div class="ai-desc" *ngIf="facture?.motif_echec" style="color: var(--color-danger)">
+                  {{ facture?.motif_echec }}
+                </div>
                 <div class="ai-desc">
                   {{ isArithmeticValid() ? 'Contrôle arithmétique validé : HT + TVA = TTC.' : 'Écart arithmétique détecté entre HT, TVA et TTC !' }}
                 </div>

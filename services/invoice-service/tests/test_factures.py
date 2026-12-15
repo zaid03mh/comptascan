@@ -415,3 +415,58 @@ def test_csv_export_neutralises_formulas():
     csv_text = ExportService.export_csv([facture])
     assert "'=HYPERLINK" in csv_text
     assert ";'+123;" in csv_text
+
+
+# ── Échecs du pipeline ──────────────────────────────
+
+
+async def _new_facture(db_session, cabinet_id, client_id, statut=StatutFacture.RECUE):
+    facture = Facture(
+        id=uuid.uuid4(), cabinet_id=cabinet_id, client_id=client_id, statut=statut,
+        storage_path="x/y.jpg", filename="y.jpg", mime_type="image/jpeg",
+    )
+    db_session.add(facture)
+    await db_session.commit()
+    return facture
+
+
+@pytest.mark.asyncio
+async def test_pipeline_failure_makes_invoice_visible(
+    client: AsyncClient, db_session: AsyncSession, comptable_auth_headers: dict[str, str],
+    cabinet_id: uuid.UUID, client_user_id: uuid.UUID,
+):
+    from app.events.consumers import handle_invoice_failed
+    from shared.events import InvoiceFailed
+
+    facture = await _new_facture(db_session, cabinet_id, client_user_id)
+    await handle_invoice_failed(
+        InvoiceFailed(invoice_id=facture.id, cabinet_id=cabinet_id, stage="ocr",
+                      reason="ValueError: image illisible", failed_at=datetime.now(timezone.utc)),
+        session=db_session,
+    )
+    data = (await client.get(f"/api/factures/{facture.id}", headers=comptable_auth_headers)).json()
+    assert data["statut"] == StatutFacture.ECHEC_EXTRACTION
+    assert "image illisible" in data["motif_echec"]
+
+
+@pytest.mark.asyncio
+async def test_failure_or_late_extraction_never_overrides_comptable_work(
+    db_session: AsyncSession, cabinet_id: uuid.UUID, client_user_id: uuid.UUID,
+):
+    from app.events.consumers import handle_invoice_extracted, handle_invoice_failed
+    from shared.events import InvoiceFailed
+
+    facture = await _new_facture(db_session, cabinet_id, client_user_id, statut=StatutFacture.VALIDEE)
+    await handle_invoice_failed(
+        InvoiceFailed(invoice_id=facture.id, cabinet_id=cabinet_id, stage="extraction",
+                      reason="timeout", failed_at=datetime.now(timezone.utc)),
+        session=db_session,
+    )
+    await handle_invoice_extracted(
+        InvoiceExtracted(invoice_id=facture.id, cabinet_id=cabinet_id, fournisseur="Autre",
+                         montant_ttc=1.0, extracted_at=datetime.now(timezone.utc)),
+        session=db_session,
+    )
+    await db_session.refresh(facture)
+    assert facture.statut == StatutFacture.VALIDEE
+    assert facture.fournisseur is None

@@ -109,3 +109,47 @@ async def test_ocr_consumer_process_message(monkeypatch, tmp_path):
     assert len(result.raw_text) > 0
     assert result.confidence >= 0.0
 
+
+
+@pytest.mark.asyncio
+async def test_ocr_failure_is_reported_not_swallowed(monkeypatch):
+    """Une erreur d'OCR publie invoice.failed et conserve le message en dead-letter."""
+    import uuid
+    from datetime import datetime, timezone
+
+    import app.consumer as consumer_module
+    from shared.events import QUEUE_INVOICE_FAILED, InvoiceUploaded
+
+    published, parked = [], []
+
+    async def fake_publish(connection, routing_key, event):
+        published.append((routing_key, event))
+
+    async def fake_park(connection, origin_queue, body, error):
+        parked.append((origin_queue, error))
+
+    monkeypatch.setattr(consumer_module, "_HAS_AIO_PIKA", True)
+    monkeypatch.setattr(consumer_module, "publish_event", fake_publish, raising=False)
+    monkeypatch.setattr(consumer_module, "park_dead_letter", fake_park, raising=False)
+
+    consumer = consumer_module.OcrConsumer()
+
+    async def boom(*args, **kwargs):
+        raise ValueError("image illisible")
+
+    monkeypatch.setattr(consumer, "process_message", boom)
+    event = InvoiceUploaded(
+        invoice_id=uuid.uuid4(), cabinet_id=uuid.uuid4(), client_id=uuid.uuid4(),
+        storage_path="a/b.jpg", uploaded_at=datetime.now(timezone.utc),
+    )
+    await consumer.handle_raw(event.model_dump_json().encode(), connection=object())
+
+    assert published[0][0] == QUEUE_INVOICE_FAILED
+    assert published[0][1].stage == "ocr"
+    assert "image illisible" in published[0][1].reason
+    assert parked and parked[0][0] == "ocr-service.invoice.uploaded"
+
+    # Un message illisible est conservé, sans fausse alerte sur une facture
+    published.clear()
+    await consumer.handle_raw(b"pas du json", connection=object())
+    assert published == [] and len(parked) == 2

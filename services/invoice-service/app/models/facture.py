@@ -79,6 +79,8 @@ class Facture(Base):
     validee_par: Mapped[uuid.UUID | None] = mapped_column(Uuid, nullable=True)
     validee_le: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     motif_rejet: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Pourquoi l'OCR ou l'extraction a échoué (affiché au comptable)
+    motif_echec: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),

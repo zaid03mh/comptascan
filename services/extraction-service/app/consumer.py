@@ -8,6 +8,8 @@ from typing import Any
 from app.llm_client import LLMExtractor
 from pydantic import ValidationError
 from shared.events import (
+    QUEUE_INVOICE_FAILED,
+    InvoiceFailed,
     QUEUE_INVOICE_EXTRACTED,
     QUEUE_INVOICE_OCR_DONE,
     InvoiceExtracted,
@@ -19,7 +21,7 @@ logger = get_logger(__name__)
 
 try:
     import aio_pika  # noqa: F401  (test de disponibilité)
-    from shared.broker import connect, declare_bound_queue, publish_event
+    from shared.broker import connect, declare_bound_queue, park_dead_letter, publish_event
     _HAS_AIO_PIKA = True
 except ImportError:
     _HAS_AIO_PIKA = False
@@ -98,11 +100,36 @@ class ExtractionConsumer:
         async with queue.iterator() as queue_iter:
             async for message in queue_iter:
                 async with message.process():
-                    try:
-                        event = InvoiceOcrDone.model_validate_json(message.body)
-                        await self.process_message(event, connection=connection)
-                    except ValidationError as err:
-                        logger.error("invalid_message_payload", error=str(err))
-                    except Exception as exc:
-                        logger.error("extraction_processing_error", error=str(exc))
+                    await self.handle_raw(message.body, connection)
 
+    async def handle_raw(self, body: bytes, connection: Any = None) -> None:
+        """Traite un message brut ; un échec n'est jamais silencieux.
+
+        - message illisible : rangé dans la file des messages en échec ;
+        - erreur de traitement : la facture passe en échec (invoice.failed) pour que le
+          comptable la voie, et le message est conservé pour être rejoué.
+        """
+        queue_name = f"extraction-service.{QUEUE_INVOICE_OCR_DONE}"
+        try:
+            event = InvoiceOcrDone.model_validate_json(body)
+        except ValidationError as err:
+            logger.error("invalid_message_payload", error=str(err))
+            if connection and _HAS_AIO_PIKA:
+                await park_dead_letter(connection, queue_name, body, f"payload invalide : {err}")
+            return
+
+        try:
+            await self.process_message(event, connection=connection)
+        except Exception as exc:
+            reason = f"{type(exc).__name__}: {exc}"
+            logger.error("extraction_processing_error", invoice_id=str(event.invoice_id), error=reason)
+            if connection and _HAS_AIO_PIKA:
+                failed = InvoiceFailed(
+                    invoice_id=event.invoice_id,
+                    cabinet_id=event.cabinet_id,
+                    stage="extraction",
+                    reason=reason[:500],
+                    failed_at=datetime.now(timezone.utc),
+                )
+                await publish_event(connection, QUEUE_INVOICE_FAILED, failed)
+                await park_dead_letter(connection, queue_name, body, reason)
