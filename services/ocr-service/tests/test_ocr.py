@@ -66,7 +66,33 @@ def test_preprocessing_opencv_pipeline():
 
     # Full pipeline helper
     clean = preprocess_image(image_bytes)
-    assert clean.shape == gray.shape
+    # Une petite image est agrandie (côté long ≥ 1200 px) en gardant ses proportions
+    assert len(clean.shape) == 2
+    assert max(clean.shape) == 1200
+    assert clean.shape[1] / clean.shape[0] == pytest.approx(600 / 400, rel=0.01)
+
+
+def test_large_photo_is_downscaled_and_exif_rotation_applied():
+    from app.preprocessing import resize_for_ocr
+
+    photo = np.full((4000, 3000, 3), 255, dtype=np.uint8)  # photo de téléphone 12 Mpx
+    assert max(resize_for_ocr(photo).shape[:2]) == 2000
+
+    # Une photo prise en portrait est stockée couchée avec une étiquette EXIF d'orientation
+    img = Image.new("RGB", (300, 200), "white")
+    exif = img.getexif()
+    exif[0x0112] = 6  # rotation de 90° à appliquer
+    buf = io.BytesIO()
+    img.save(buf, format="JPEG", exif=exif)
+    assert bytes_to_cv2(buf.getvalue()).shape[:2] == (300, 200)
+
+
+def test_ocr_confidence_is_measured_not_hardcoded():
+    """La confiance vient du moteur : sans moteur, ni texte ni confiance inventés."""
+    engine = OCREngine()
+    engine._paddle = engine._easy = None
+    engine._has_tesseract = False
+    assert engine.extract_text(np.full((100, 100), 255, dtype=np.uint8)) == ("", 0.0)
 
 
 def test_ocr_engine_extraction():

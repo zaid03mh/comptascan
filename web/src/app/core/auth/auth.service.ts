@@ -122,6 +122,20 @@ export class AuthService {
     return this.refreshInFlight$;
   }
 
+  /** Mot de passe oublié : l'API répond de la même façon que le compte existe ou non. */
+  forgotPassword(email: string): Observable<{ message: string }> {
+    return this.http.post<{ message: string }>(`${environment.apiUrl}/api/auth/password/forgot`, { email });
+  }
+
+  /** Nouveau mot de passe à partir du lien reçu par e-mail (ferme toutes les sessions). */
+  resetPassword(token: string, password: string): Observable<{ message: string }> {
+    return this.http.post<{ message: string }>(
+      `${environment.apiUrl}/api/auth/password/reset`,
+      { token, password },
+      this.cookieMode
+    );
+  }
+
   /** Active le compte invité ; l'API renvoie directement des jetons de session. */
   activateAccount(token: string, password: string): Observable<TokenResponse> {
     return this.http.post<TokenResponse>(`${environment.apiUrl}/api/auth/activate`, {

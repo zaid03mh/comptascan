@@ -40,8 +40,16 @@ export interface FactureListItem {
   montant_ttc?: number | null;
   devise: string;
   categorie?: string | null;
+  doublon_de?: string | null;
+  /** Score de risque 0-100 (null tant que la pièce n'a pas été lue) */
+  risque_score?: number | null;
+  /** Raisons du score, la plus lourde d'abord */
+  risque_motifs?: string[];
+  risque_niveau?: RisqueNiveau;
   created_at: string;
 }
+
+export type RisqueNiveau = 'FAIBLE' | 'MOYEN' | 'ELEVE' | 'INCONNU';
 
 /** Détail complet (GET /api/factures/:id) */
 export interface Facture extends FactureListItem {

@@ -88,9 +88,10 @@ async def db_session() -> AsyncGenerator[AsyncSession, None]:
 
 @pytest_asyncio.fixture(scope="function")
 async def client(db_session: AsyncSession) -> AsyncGenerator[AsyncClient, None]:
-    from app.core.login_throttle import login_throttle
+    from app.core.login_throttle import login_throttle, reset_throttle
 
     login_throttle.reset()  # chaque test repart sans échecs de connexion enregistrés
+    reset_throttle.reset()
 
     async def override_get_db() -> AsyncGenerator[AsyncSession, None]:
         yield db_session

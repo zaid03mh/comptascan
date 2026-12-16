@@ -115,6 +115,26 @@ async def test_extraction_consumer_process_message():
     assert extracted_event.montant_ttc == 120.00
     assert extracted_event.methode == "heuristique"
     assert extracted_event.confidence_score == 0.5
+    # Le texte OCR et sa confiance suivent jusqu'à invoice-service (affichés à la validation)
+    assert extracted_event.raw_text == raw_ocr
+    assert extracted_event.ocr_confidence == 0.92
+
+
+@pytest.mark.asyncio
+async def test_local_mode_never_calls_the_network(monkeypatch):
+    import httpx
+
+    def interdit(**kwargs):
+        raise AssertionError("aucun appel réseau attendu en mode local")
+
+    monkeypatch.setattr(httpx, "AsyncClient", interdit)
+    extractor = LLMExtractor()
+    extractor.provider = "local"
+    result = await extractor.extract_from_text(
+        "Marjane Holding\nFACTURE N° F-12\nTOTAL TTC : 120,00 MAD\n", ocr_confidence=0.9
+    )
+    assert result.methode == "heuristique"
+    assert result.montant_ttc == 120.0
 
 
 @pytest.mark.asyncio

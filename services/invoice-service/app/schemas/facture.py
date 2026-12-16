@@ -8,7 +8,26 @@ from typing import List, Optional
 
 from app.models.facture import StatutFacture
 from app.schemas.extraction import ExtractionRead
-from pydantic import BaseModel, ConfigDict, Field
+from app.services.risk import niveau
+from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator
+
+
+class _AvecRisque(BaseModel):
+    """Score de risque (0-100), ses motifs et le niveau qui en découle."""
+
+    risque_score: Optional[int] = None
+    risque_motifs: List[str] = Field(default_factory=list)
+
+    @field_validator("risque_motifs", mode="before")
+    @classmethod
+    def _motifs_vides(cls, value):
+        return value or []
+
+    @computed_field
+    @property
+    def risque_niveau(self) -> str:
+        """FAIBLE, MOYEN, ELEVE ou INCONNU (pas encore évaluée)."""
+        return niveau(self.risque_score)
 
 
 class LigneFactureSchema(BaseModel):
@@ -34,7 +53,7 @@ class FactureUploadResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
-class FactureListItem(BaseModel):
+class FactureListItem(_AvecRisque):
     id: uuid.UUID
     cabinet_id: uuid.UUID
     client_id: uuid.UUID
@@ -46,12 +65,13 @@ class FactureListItem(BaseModel):
     montant_ttc: Optional[float] = None
     devise: str = "MAD"
     categorie: Optional[str] = None
+    doublon_de: Optional[uuid.UUID] = None
     created_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
 
 
-class FactureRead(BaseModel):
+class FactureRead(_AvecRisque):
     id: uuid.UUID
     cabinet_id: uuid.UUID
     client_id: uuid.UUID

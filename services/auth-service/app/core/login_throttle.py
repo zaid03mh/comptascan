@@ -21,8 +21,9 @@ MAX_PAR_IP = 20
 
 
 class LoginThrottle:
-    def __init__(self) -> None:
+    def __init__(self, message: str = "Trop de tentatives de connexion.") -> None:
         self._echecs: dict[str, deque[float]] = defaultdict(deque)
+        self.message = message
 
     def _recents(self, key: str, now: float) -> deque[float]:
         echecs = self._echecs[key]
@@ -43,7 +44,7 @@ class LoginThrottle:
                 attente = int(FENETRE_SECONDES - (now - echecs[0])) + 1
                 raise HTTPException(
                     status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                    detail=f"Trop de tentatives de connexion. Réessayez dans {max(1, attente // 60)} min.",
+                    detail=f"{self.message} Réessayez dans {max(1, attente // 60)} min.",
                     headers={"Retry-After": str(attente)},
                 )
 
@@ -61,3 +62,5 @@ class LoginThrottle:
 
 
 login_throttle = LoginThrottle()
+# « Mot de passe oublié » : chaque demande compte, pour éviter d'inonder une boîte mail
+reset_throttle = LoginThrottle("Trop de demandes de réinitialisation.")

@@ -29,6 +29,9 @@ jobs:
         with:
           python-version: "3.12"  # même version que les images Docker
           cache: pip
+      - name: Moteur OCR (Tesseract, comme dans l'image Docker)
+        if: matrix.service == 'ocr-service'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-fra
       - name: Dépendances
         run: |
           pip install -e services/shared

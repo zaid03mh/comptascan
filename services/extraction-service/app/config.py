@@ -28,7 +28,8 @@ class Settings(BaseSettings):
             f"@{self.RABBITMQ_HOST}:{self.RABBITMQ_PORT}/"
         )
 
-    # Fournisseur du LLM : "deepseek" (API compatible OpenAI) ou "ollama" (local)
+    # Fournisseur du LLM : "deepseek" (API compatible OpenAI, données envoyées hors du serveur),
+    # "ollama" (modèle local) ou "local" (aucun envoi externe : parseur local seulement)
     LLM_PROVIDER: str = "deepseek"
 
     # DeepSeek

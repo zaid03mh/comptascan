@@ -6,6 +6,7 @@ from datetime import datetime, timedelta, timezone
 
 from app.core.config import settings
 from app.models.invitation import Invitation
+from app.models.password_reset import PasswordReset
 from app.models.refresh_token import RefreshToken
 from app.models.user import StatutCompte, User
 from app.repositories.token_repository import TokenRepository
@@ -13,12 +14,15 @@ from app.repositories.user_repository import UserRepository
 from app.schemas.auth import (
     ActivateAccountRequest,
     CreateInvitationRequest,
+    ForgotPasswordRequest,
     InvitationResponse,
     LoginRequest,
     LogoutRequest,
     RefreshTokenRequest,
+    ResetPasswordRequest,
     TokenResponse,
 )
+from app.services.mailer import lien, send_email
 from app.services.password import hash_password, verify_password
 from app.services.token_service import (
     create_access_token,
@@ -220,6 +224,20 @@ class AuthService:
             role=data.role,
         )
 
+        # E-mail d'invitation ; s'il ne part pas, l'administrateur garde le lien dans la réponse
+        await send_email(
+            email,
+            "ComptaScan : activez votre compte",
+            (
+                f"Bonjour{(' ' + data.prenom) if data.prenom else ''},\n\n"
+                "Votre cabinet comptable vous invite sur ComptaScan, l'application pour lui "
+                "transmettre vos factures d'achat.\n"
+                f"Pour activer votre compte et choisir votre mot de passe, ouvrez ce lien "
+                f"(valable {settings.INVITATION_TOKEN_EXPIRE_DAYS} jours) :\n\n"
+                f"{lien('auth/activation', raw_token)}\n"
+            ),
+        )
+
         return InvitationResponse(
             id=saved.id,
             user_id=user_id,
@@ -229,6 +247,69 @@ class AuthService:
             token=raw_token,
             expires_at=saved.expires_at,
         )
+
+    # ── Mot de passe oublié ───────────────────────────
+    async def request_password_reset(self, data: ForgotPasswordRequest) -> None:
+        """Envoie un lien de réinitialisation si le compte existe et est actif.
+
+        La réponse de l'API est la même dans tous les cas : impossible de savoir, depuis
+        l'extérieur, si une adresse correspond à un compte.
+        """
+        email = data.email.strip().lower()
+        user = await self.user_repo.get_by_email(email)
+        if not user or not user.hashed_password or user.statut != StatutCompte.ACTIF:
+            logger.info("password_reset_ignored", reason="compte inconnu ou inactif")
+            return
+
+        # Un seul lien valide à la fois : les précédents sont annulés
+        await self.user_repo.invalidate_password_resets(user.id)
+        raw_token = generate_opaque_token()
+        await self.user_repo.create_password_reset(
+            PasswordReset(
+                user_id=user.id,
+                token_hash=hash_token(raw_token),
+                expires_at=datetime.now(timezone.utc)
+                + timedelta(minutes=settings.PASSWORD_RESET_EXPIRE_MINUTES),
+                used=False,
+            )
+        )
+        await send_email(
+            user.email,
+            "ComptaScan : réinitialiser votre mot de passe",
+            (
+                "Bonjour,\n\n"
+                "Une réinitialisation du mot de passe de votre compte ComptaScan a été demandée.\n"
+                f"Pour choisir un nouveau mot de passe, ouvrez ce lien (valable "
+                f"{settings.PASSWORD_RESET_EXPIRE_MINUTES} minutes, une seule fois) :\n\n"
+                f"{lien('auth/reinitialiser', raw_token)}\n\n"
+                "Si vous n'êtes pas à l'origine de cette demande, ignorez cet e-mail : "
+                "votre mot de passe actuel reste valable.\n"
+            ),
+        )
+        logger.info("password_reset_requested", user_id=str(user.id))
+
+    async def reset_password(self, data: ResetPasswordRequest) -> None:
+        reset = await self.user_repo.get_password_reset_by_hash(hash_token(data.token))
+        invalide = HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Lien de réinitialisation invalide, expiré ou déjà utilisé",
+        )
+        if not reset or reset.used:
+            raise invalide
+        expires_at = reset.expires_at if reset.expires_at.tzinfo else reset.expires_at.replace(tzinfo=timezone.utc)
+        if expires_at <= datetime.now(timezone.utc):
+            raise invalide
+
+        user = await self.user_repo.get_by_id(reset.user_id)
+        if not user or user.statut != StatutCompte.ACTIF:
+            raise invalide
+
+        user.hashed_password = hash_password(data.password)
+        await self.user_repo.invalidate_password_resets(user.id)
+        await self.user_repo.update(user)
+        # Toutes les sessions ouvertes (dont celle d'un éventuel intrus) sont fermées
+        await self.token_repo.revoke_all_for_user(user.id)
+        logger.info("password_reset_done", user_id=str(user.id))
 
     async def activate_account(self, data: ActivateAccountRequest) -> TokenResponse:
         token_hash = hash_token(data.token)

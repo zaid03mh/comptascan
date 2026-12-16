@@ -10,6 +10,7 @@ import { AuthService } from '../../core/auth/auth.service';
 import { FactureListItem, StatutFacture } from '../../core/models/facture.model';
 import { Client, StatutAcces } from '../../core/models/client.model';
 import { EmptyStateComponent } from '../../shared/components/empty-state/empty-state.component';
+import { RiskBadgeComponent } from '../../shared/components/risk-badge/risk-badge.component';
 import { MontantPipe } from '../../shared/pipes/montant.pipe';
 
 interface PipelineSegment {
@@ -42,7 +43,7 @@ const EVENT_TAGS: Record<string, string> = {
 @Component({
   selector: 'app-dashboard',
   standalone: true,
-  imports: [CommonModule, RouterModule, EmptyStateComponent, MontantPipe],
+  imports: [CommonModule, RouterModule, EmptyStateComponent, RiskBadgeComponent, MontantPipe],
   template: `
     <div class="dashboard-page">
       <!-- Accueil -->
@@ -182,9 +183,9 @@ const EVENT_TAGS: Record<string, string> = {
         <div class="section-header">
           <div>
             <h3 id="priorites-title" class="section-title">Pièces prioritaires</h3>
-            <p class="section-sub">Extraites automatiquement, en attente de votre contrôle</p>
+            <p class="section-sub">En attente de votre contrôle, les plus risquées d'abord</p>
           </div>
-          <a [routerLink]="['/factures']" [queryParams]="{ statut: 'A_VALIDER' }" class="btn btn-secondary btn-sm">Tout voir</a>
+          <a [routerLink]="['/factures']" [queryParams]="{ statut: 'A_VALIDER', tri: 'risque' }" class="btn btn-secondary btn-sm">Tout voir</a>
         </div>
 
         <div *ngIf="isLoading" class="rows-skeleton" aria-hidden="true">
@@ -204,9 +205,9 @@ const EVENT_TAGS: Record<string, string> = {
               <tr>
                 <th scope="col">Client</th>
                 <th scope="col">Fournisseur</th>
-                <th scope="col">Date</th>
+                <th scope="col" class="col-date">Date</th>
                 <th scope="col" class="right">Montant TTC</th>
-                <th scope="col" class="col-statut">Statut</th>
+                <th scope="col">Risque</th>
                 <th scope="col"><span class="sr-only">Action</span></th>
               </tr>
             </thead>
@@ -223,9 +224,11 @@ const EVENT_TAGS: Record<string, string> = {
                   <span *ngIf="!f.fournisseur" class="muted">Non détecté</span>
                   <span class="cell-sub" *ngIf="f.numero_facture">N° {{ f.numero_facture }}</span>
                 </td>
-                <td class="nowrap mono-cell">{{ (f.date_facture || f.created_at) | date:'dd/MM/yyyy' }}</td>
+                <td class="nowrap mono-cell col-date">{{ (f.date_facture || f.created_at) | date:'dd/MM/yyyy' }}</td>
                 <td class="right cell-strong amount nowrap mono-cell">{{ f.montant_ttc | montant:f.devise }}</td>
-                <td class="col-statut"><span class="tag tag-warning"><span class="tag-dot" aria-hidden="true"></span>À valider</span></td>
+                <td>
+                  <app-risk-badge [niveau]="f.risque_niveau" [score]="f.risque_score" [motifs]="f.risque_motifs || []" [showScore]="false"></app-risk-badge>
+                </td>
                 <td class="right">
                   <a [routerLink]="['/factures', f.id, 'validation']" class="btn btn-sm btn-secondary row-action"
                      [attr.aria-label]="'Vérifier la facture ' + (f.fournisseur || '') + ' de ' + getClientName(f.client_id)">
@@ -577,7 +580,7 @@ const EVENT_TAGS: Record<string, string> = {
     .table-card .table { min-width: 560px; }
     .table-card .table th, .table-card .table td { padding-left: var(--space-3); padding-right: var(--space-3); }
     @media (max-width: 1279px) {
-      .col-statut { display: none; }
+      .col-date { display: none; }
     }
     .right { text-align: right; }
     .nowrap { white-space: nowrap; }
@@ -697,7 +700,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
 
         // Factures à valider (8 plus récentes) et compteurs calculés côté serveur
         forkJoin({
-          aValider: this.facturesService.getFacturesPage({ statut: StatutFacture.A_VALIDER, limit: 8 }),
+          aValider: this.facturesService.getFacturesPage({ statut: StatutFacture.A_VALIDER, limit: 8, tri: 'risque' }),
           stats: this.facturesService.getStats()
         }).subscribe({
           next: ({ aValider, stats }) => {

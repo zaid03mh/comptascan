@@ -10,7 +10,7 @@ Monorepo pour l'application de gestion comptable : backend (FastAPI), web (Angul
 | Web comptable | Angular 18 (standalone), Angular Material, RxJS |
 | Backend | FastAPI (Python 3.12), Pydantic v2, SQLAlchemy 2, Alembic |
 | Infra | Traefik, PostgreSQL, RabbitMQ, Redis, Docker Compose (justificatifs dans un volume partagé) |
-| IA | OpenCV + Tesseract / PaddleOCR, LLM DeepSeek (ou Ollama) |
+| IA | OpenCV + PaddleOCR (Tesseract en secours), LLM DeepSeek, Ollama ou local |
 
 ## Démarrage rapide
 
@@ -40,7 +40,28 @@ Les ports d'infrastructure (Postgres, RabbitMQ, Redis) et des services ne sont o
   conteneurisé (`docker compose --env-file ../.env --profile llm up -d` et `OLLAMA_BASE_URL=http://ollama:11434`).
   Sans LLM, l'extraction se replie sur des expressions régulières : la facture est marquée
   « lecture automatique sans IA » et sa confiance plafonnée à 50 %.
-- **OCR** : Tesseract par défaut. `INSTALL_PADDLEOCR=true` dans `.env` construit l'image avec PaddleOCR (plus précis, image bien plus lourde).
+- **OCR** : PaddleOCR 3 par défaut (détection `PP-OCRv5_mobile_det`, reconnaissance `PP-OCRv6_medium_rec`,
+  sur CPU), avec Tesseract en secours si PaddleOCR lit trop peu de texte. Les modèles sont téléchargés à la
+  construction de l'image. `INSTALL_PADDLEOCR=false` donne une image légère, avec Tesseract seul (moins précis).
+  La confiance affichée est celle mesurée par le moteur, et le texte lu est visible sur l'écran de validation.
+- **Pas d'envoi hors du serveur** : `LLM_PROVIDER=local` n'envoie aucune pièce à un service externe
+  (OCR PaddleOCR + lecture par règles ; plus de corrections manuelles qu'avec un LLM).
+- **Mesurer la qualité** : `python tools/bench_extraction.py tools/bench/factures` compare l'extraction à
+  `attendu.csv` (`fichier;fournisseur;date;montant_ttc`), sur de vraies pièces (dossier non versionné).
+
+### Score de risque
+Chaque facture extraite reçoit un score de 0 à 100 (faible < 30 ≤ moyen < 60 ≤ élevé) et les motifs qui
+l'expliquent : confiance de lecture, champs manquants, doublon, HT + TVA ≠ TTC, taux de TVA inhabituel,
+date future ou ancienne, espèces ≥ 5 000 MAD, premier achat chez ce fournisseur, montant très au-dessus
+de l'habitude du fournisseur, taux de rejet passé. La liste des factures et le tableau de bord trient
+par risque ; le score est recalculé à chaque correction. Recalcul complet :
+`python -m app.cli recalculer-risques` (invoice-service, lancé automatiquement à chaque déploiement).
+
+### E-mails
+Invitations et « mot de passe oublié » partent par SMTP (`SMTP_HOST`, `SMTP_USER`, `SMTP_PASSWORD`,
+`SMTP_FROM`, `APP_URL`). Sans SMTP, rien n'est envoyé (destinataire et objet journalisés) : il faut alors
+transmettre le lien d'invitation à la main. Un lien de réinitialisation sert une fois, expire après 60 min,
+et ferme toutes les sessions du compte.
 
 ### Sécurité
 - `CORS_ORIGINS` liste les origines autorisées à appeler l'API depuis un navigateur.
@@ -55,7 +76,13 @@ Les ports d'infrastructure (Postgres, RabbitMQ, Redis) et des services ne sont o
 
 Le script génère `infra/deploy/.env.prod` (nouveaux secrets), installe Docker, ouvre le pare-feu de la VM,
 crée des clés JWT propres au serveur et démarre la stack en HTTPS (Let's Encrypt) sur `https://<IP>.sslip.io`.
-Relancer la même commande pour déployer une nouvelle version.
+Relancer la même commande pour déployer une nouvelle version. À chaque déploiement :
+- le script refuse de partir s'il reste des modifications non commitées (`-AllowDirty` pour forcer) ;
+- la base est sauvegardée avant les migrations ;
+- la version en ligne est conservée (3 dernières, `~/comptascan-releases`), et `infra/deploy/rollback.sh`
+  y revient ;
+- une copie complète de l'historique git (`git bundle`) est gardée sur la VM (5 dernières, `~/comptascan-git`).
+  Restauration : `git clone comptascan-<date>.bundle comptascan`.
 
 ## Exploitation
 

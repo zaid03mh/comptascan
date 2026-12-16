@@ -43,7 +43,14 @@ class LLMExtractor:
         raw_text: str,
         ocr_confidence: float = 0.85,
     ) -> ExtractedInvoiceData:
-        """Appelle Ollama pour extraire les données de facturation ou utilise le parseur de repli."""
+        """Appelle le LLM configuré pour extraire les données, ou utilise le parseur de repli.
+
+        ``LLM_PROVIDER=local`` : mode « sans envoi externe », aucune donnée ne quitte le
+        serveur ; seul le parseur local est utilisé (moins précis, signalé au comptable).
+        """
+        if self.provider == "local":
+            logger.info("extraction_local_only")
+            return self._local_extraction(raw_text, ocr_confidence)
         try:
             if self.provider == "deepseek":
                 extracted = await self._call_deepseek(raw_text)
@@ -59,12 +66,15 @@ class LLMExtractor:
                 error=str(exc),
                 base_url=self.base_url,
             )
-            extracted = self._heuristic_fallback(raw_text)
-            enriched = validate_and_enrich_extraction(extracted, ocr_confidence)
-            # Le repli reste visible pour le comptable : méthode tracée et confiance plafonnée
-            enriched.methode = "heuristique"
-            enriched.confidence_score = min(enriched.confidence_score, HEURISTIC_MAX_CONFIDENCE)
-            return enriched
+            return self._local_extraction(raw_text, ocr_confidence)
+
+    def _local_extraction(self, raw_text: str, ocr_confidence: float) -> ExtractedInvoiceData:
+        extracted = self._heuristic_fallback(raw_text)
+        enriched = validate_and_enrich_extraction(extracted, ocr_confidence)
+        # Le repli reste visible pour le comptable : méthode tracée et confiance plafonnée
+        enriched.methode = "heuristique"
+        enriched.confidence_score = min(enriched.confidence_score, HEURISTIC_MAX_CONFIDENCE)
+        return enriched
 
     async def _call_deepseek(self, raw_text: str) -> ExtractedInvoiceData:
         """API DeepSeek (format OpenAI) en mode JSON."""

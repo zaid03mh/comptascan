@@ -12,8 +12,10 @@ from sqlalchemy import (
     Date,
     DateTime,
     Enum,
+    JSON,
     Float,
     Index,
+    Integer,
     String,
     Text,
     Uuid,
@@ -83,6 +85,9 @@ class Facture(Base):
     motif_echec: Mapped[str | None] = mapped_column(Text, nullable=True)
     # Autre facture du même client, même fournisseur et même numéro (doublon probable)
     doublon_de: Mapped[uuid.UUID | None] = mapped_column(Uuid, nullable=True)
+    # Score de risque 0-100 (app/services/risk.py) et ses motifs, pour trier la file de validation
+    risque_score: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    risque_motifs: Mapped[list[str] | None] = mapped_column(JSON, nullable=True)
 
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
@@ -116,5 +121,6 @@ class Facture(Base):
         Index("ix_factures_cabinet_client", "cabinet_id", "client_id"),
         Index("ix_factures_cabinet_date", "cabinet_id", "date_facture"),
         Index("ix_factures_cabinet_statut", "cabinet_id", "statut"),
+        Index("ix_factures_cabinet_risque", "cabinet_id", "risque_score"),
     )
 

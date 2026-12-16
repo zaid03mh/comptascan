@@ -68,6 +68,9 @@ class ExtractionConsumer:
             lignes=[ligne.model_dump() for ligne in extracted.lignes],
             confidence_score=extracted.confidence_score,
             methode=extracted.methode,
+            # Le texte OCR est conservé (tronqué) pour que le comptable vérifie la lecture
+            raw_text=(event.raw_text or "")[:20000],
+            ocr_confidence=event.confidence,
             extracted_at=datetime.now(timezone.utc),
         )
 

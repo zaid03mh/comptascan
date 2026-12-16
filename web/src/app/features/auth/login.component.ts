@@ -120,7 +120,10 @@ import { Role } from '../../core/models/user.model';
             </div>
 
             <div class="form-group">
-              <label for="password" class="form-label">Mot de passe</label>
+              <div class="label-row">
+                <label for="password" class="form-label">Mot de passe</label>
+                <a routerLink="/auth/mot-de-passe-oublie" class="forgot-link">Mot de passe oublié ?</a>
+              </div>
               <div class="input-wrap">
                 <input
                   id="password"
@@ -401,6 +404,13 @@ import { Role } from '../../core/models/user.model';
     .form { display: flex; flex-direction: column; gap: var(--space-4); }
     .form-group { display: flex; flex-direction: column; gap: 6px; }
     .form-label { font-size: 0.875rem; font-weight: 500; color: var(--color-text); padding-left: var(--space-2); }
+    .label-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+    .forgot-link {
+      display: inline-flex; align-items: center; min-height: 32px; padding: 0 var(--space-2);
+      font-size: 0.8125rem; font-weight: 500; color: var(--color-accent-text); text-decoration: none; border-radius: 8px;
+    }
+    .forgot-link:hover { text-decoration: underline; }
+    .forgot-link:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 
     /* Champs « pilule » grisés */
     .form-control {

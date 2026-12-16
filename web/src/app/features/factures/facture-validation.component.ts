@@ -7,12 +7,13 @@ import { switchMap } from 'rxjs';
 import { FacturesService } from './factures.service';
 import { Facture, FactureCorrectionPayload, LigneFacture, StatutFacture } from '../../core/models/facture.model';
 import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
+import { RiskBadgeComponent } from '../../shared/components/risk-badge/risk-badge.component';
 import { ConfirmDialogComponent } from '../../shared/components/confirm-dialog/confirm-dialog.component';
 
 @Component({
   selector: 'app-facture-validation',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, RouterModule, MatDialogModule, StatusBadgeComponent],
+  imports: [CommonModule, ReactiveFormsModule, RouterModule, MatDialogModule, StatusBadgeComponent, RiskBadgeComponent],
   template: `
     <div class="validation-container">
       <!-- Top header bar -->
@@ -117,6 +118,27 @@ import { ConfirmDialogComponent } from '../../shared/components/confirm-dialog/c
                 </div>
               </div>
             </div>
+
+            <!-- Risque : pourquoi cette pièce mérite (ou non) une vérification attentive -->
+            <section class="risk-panel" *ngIf="facture.risque_niveau && facture.risque_niveau !== 'INCONNU'" aria-labelledby="risk-title">
+              <div class="risk-head">
+                <h3 id="risk-title" class="risk-title">Points à vérifier</h3>
+                <app-risk-badge [niveau]="facture.risque_niveau" [score]="facture.risque_score" [motifs]="facture.risque_motifs || []"></app-risk-badge>
+              </div>
+              <ul class="risk-list" *ngIf="facture.risque_motifs?.length; else noRisk">
+                <li *ngFor="let motif of facture.risque_motifs">{{ motif }}</li>
+              </ul>
+              <ng-template #noRisk><p class="risk-none">Aucune anomalie détectée sur cette pièce.</p></ng-template>
+            </section>
+
+            <!-- Texte lu par l'OCR : permet de comprendre une extraction incomplète -->
+            <details class="ocr-text" *ngIf="ocrText">
+              <summary>
+                Texte lu sur la pièce
+                <span class="ocr-conf" *ngIf="ocrConfidence !== null">· lecture {{ (ocrConfidence * 100) | number:'1.0-0' }} %</span>
+              </summary>
+              <pre>{{ ocrText }}</pre>
+            </details>
 
             <div *ngIf="facture.statut === StatutFacture.REJETEE && facture.motif_rejet" class="reject-reason">
               <strong>Motif du rejet :</strong> {{ facture.motif_rejet }}
@@ -546,6 +568,77 @@ import { ConfirmDialogComponent } from '../../shared/components/confirm-dialog/c
     .image-placeholder .material-icons-outlined {
       font-size: 40px;
     }
+    .risk-panel {
+      margin-bottom: 16px;
+      padding: 14px 16px;
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius-md);
+      background: var(--color-surface);
+    }
+    .risk-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 8px;
+    }
+    .risk-title {
+      margin: 0;
+      font-size: 0.9rem;
+      font-weight: 600;
+      color: var(--color-text);
+    }
+    .risk-list {
+      margin: 0;
+      padding-left: 18px;
+      display: grid;
+      gap: 4px;
+      font-size: 0.85rem;
+      color: var(--color-text);
+    }
+    .risk-none {
+      margin: 0;
+      font-size: 0.85rem;
+      color: var(--color-text-muted);
+    }
+    .ocr-text {
+      margin-bottom: 16px;
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius-md);
+      background: var(--color-surface-muted);
+    }
+    .ocr-text summary {
+      cursor: pointer;
+      padding: 10px 14px;
+      min-height: 44px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: var(--color-text);
+    }
+    .ocr-text summary:focus-visible {
+      outline: none;
+      box-shadow: var(--focus-ring);
+      border-radius: var(--radius-md);
+    }
+    .ocr-conf {
+      font-weight: 400;
+      color: var(--color-text-muted);
+    }
+    .ocr-text pre {
+      margin: 0;
+      padding: 0 14px 14px;
+      max-height: 280px;
+      overflow: auto;
+      white-space: pre-wrap;
+      word-break: break-word;
+      font-family: var(--font-mono, ui-monospace, monospace);
+      font-size: 0.78rem;
+      line-height: 1.5;
+      color: var(--color-text);
+    }
     .reject-reason {
       background: var(--color-danger-soft);
       border: 1px solid var(--color-danger-border);
@@ -618,6 +711,9 @@ export class FactureValidationComponent implements OnInit, OnDestroy {
   public imageError = false;
   public confidenceScore: number | null = null;
   public heuristicExtraction = false;
+  /** Texte brut lu par l'OCR (PaddleOCR / Tesseract), pour comparer avec les champs extraits */
+  public ocrText = '';
+  public ocrConfidence: number | null = null;
 
   public form: FormGroup = this.fb.group({
     fournisseur: [''],
@@ -684,6 +780,9 @@ export class FactureValidationComponent implements OnInit, OnDestroy {
     this.facture = f;
     const last = f.extractions?.length ? f.extractions[f.extractions.length - 1] : null;
     this.confidenceScore = last ? last.confidence_score : null;
+    this.ocrText = last?.raw_text?.trim() || '';
+    const ocrConf = last?.donnees_extraites?.['ocr_confidence'];
+    this.ocrConfidence = typeof ocrConf === 'number' ? ocrConf : null;
     this.heuristicExtraction = last?.donnees_extraites?.['methode'] === 'heuristique';
 
     this.form.patchValue({

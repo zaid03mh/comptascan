@@ -7,13 +7,14 @@ import { ClientsService } from '../clients/clients.service';
 import { FactureListItem, StatutFacture } from '../../core/models/facture.model';
 import { Client } from '../../core/models/client.model';
 import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
+import { RiskBadgeComponent } from '../../shared/components/risk-badge/risk-badge.component';
 import { EmptyStateComponent } from '../../shared/components/empty-state/empty-state.component';
 import { MontantPipe } from '../../shared/pipes/montant.pipe';
 
 @Component({
   selector: 'app-facture-list',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterModule, StatusBadgeComponent, EmptyStateComponent, MontantPipe],
+  imports: [CommonModule, FormsModule, RouterModule, StatusBadgeComponent, RiskBadgeComponent, EmptyStateComponent, MontantPipe],
   template: `
     <div class="factures-page">
       <!-- Page Header -->
@@ -67,6 +68,14 @@ import { MontantPipe } from '../../shared/pipes/montant.pipe';
           <input type="date" [(ngModel)]="dateFin" (change)="applyFilters()" class="date-control" />
         </div>
 
+        <div class="filter-group">
+          <label class="filter-label" for="tri-factures">Trier par</label>
+          <select id="tri-factures" [(ngModel)]="tri" (change)="applyFilters()" class="select-control">
+            <option value="risque">Risque (plus risquées d'abord)</option>
+            <option value="recent">Date de réception</option>
+          </select>
+        </div>
+
         <div class="filter-group filter-actions">
           <button class="btn btn-sm btn-secondary" (click)="resetFilters()">
             <span class="material-icons-outlined">refresh</span>
@@ -99,6 +108,7 @@ import { MontantPipe } from '../../shared/pipes/montant.pipe';
                 <th>Fournisseur extrait</th>
                 <th>N° Facture</th>
                 <th>Montant TTC</th>
+                <th>Risque</th>
                 <th>Statut</th>
                 <th style="text-align: right;">Action</th>
               </tr>
@@ -125,6 +135,10 @@ import { MontantPipe } from '../../shared/pipes/montant.pipe';
                 </td>
                 <td class="font-bold">
                   {{ f.montant_ttc | montant:f.devise }}
+                </td>
+                <td>
+                  <app-risk-badge [niveau]="f.risque_niveau" [score]="f.risque_score" [motifs]="f.risque_motifs || []"></app-risk-badge>
+                  <div class="risk-reason" *ngIf="f.risque_motifs?.length">{{ f.risque_motifs![0] }}</div>
                 </td>
                 <td>
                   <app-status-badge [status]="f.statut"></app-status-badge>
@@ -305,6 +319,15 @@ import { MontantPipe } from '../../shared/pipes/montant.pipe';
     .font-bold {
       font-weight: 700;
     }
+    .risk-reason {
+      margin-top: 4px;
+      max-width: 220px;
+      font-size: 0.75rem;
+      color: var(--color-text-muted);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
     .font-medium {
       font-weight: 500;
     }
@@ -347,8 +370,13 @@ export class FactureListComponent implements OnInit {
   public selectedStatut = '';
   public dateDebut = '';
   public dateFin = '';
+  /** Par défaut, la file est triée par risque : le comptable vérifie d'abord les pièces douteuses */
+  public tri: 'risque' | 'recent' = 'risque';
 
   ngOnInit(): void {
+    if (this.route.snapshot.queryParams['tri'] === 'recent') {
+      this.tri = 'recent';
+    }
     const qClientId = this.route.snapshot.queryParams['client_id'];
     if (qClientId) {
       this.selectedClientId = qClientId;
@@ -383,7 +411,8 @@ export class FactureListComponent implements OnInit {
       start_date: this.dateDebut || undefined,
       end_date: this.dateFin || undefined,
       limit: this.pageSize,
-      offset: this.offset
+      offset: this.offset,
+      tri: this.tri
     };
 
     this.facturesService.getFacturesPage(params).subscribe({

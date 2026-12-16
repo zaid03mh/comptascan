@@ -57,3 +57,6 @@ Thumbs.db
 infra/deploy/.env.prod
 infra/traefik/traefik.prod.yml
 infra/deploy/demo-accounts.txt
+
+# Jeu d’essai du banc d’extraction : vraies factures, ne jamais commiter
+tools/bench/

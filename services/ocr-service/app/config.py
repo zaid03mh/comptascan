@@ -40,7 +40,15 @@ class Settings(BaseSettings):
     LOCAL_STORAGE_PATH: str = "./storage/factures"
 
     # OCR settings
+    # Moteur : "auto" (PaddleOCR s'il est installé, sinon Tesseract), "paddle" ou "tesseract"
+    OCR_ENGINE: str = "auto"
     OCR_LANG: str = "fr"
+    # Détecteur PaddleOCR léger, adapté à un serveur sans carte graphique ("" = choix par défaut)
+    OCR_DET_MODEL: str = "PP-OCRv5_mobile_det"
+    # Reconnaissance multilingue (accents français, chiffres) ; "" = choix selon OCR_LANG
+    OCR_REC_MODEL: str = "PP-OCRv6_medium_rec"
+    OCR_ENABLE_MKLDNN: bool = False
+    TESSERACT_LANG: str = "fra+eng"
     USE_GPU: bool = False
 
     SERVICE_NAME: str = "ocr-service"

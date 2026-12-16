@@ -51,6 +51,19 @@ class Settings(BaseSettings):
     # Cookie du refresh token pour le web (HttpOnly : illisible par JavaScript, donc par une XSS)
     REFRESH_COOKIE_SECURE: bool = True
     INVITATION_TOKEN_EXPIRE_DAYS: int = 7
+    PASSWORD_RESET_EXPIRE_MINUTES: int = 60
+
+    # Adresse publique de l'application web (liens d'activation et de réinitialisation)
+    APP_URL: str = "http://localhost:4200"
+
+    # E-mails sortants (SMTP). Sans SMTP_HOST, aucun e-mail n'est envoyé : l'envoi est
+    # seulement journalisé (sans le lien, qui est un secret), sauf en développement.
+    SMTP_HOST: str | None = None
+    SMTP_PORT: int = 587
+    SMTP_USER: str | None = None
+    SMTP_PASSWORD: str | None = None
+    SMTP_FROM: str = "ComptaScan <no-reply@localhost>"
+    SMTP_STARTTLS: bool = True
 
     # Service info
     SERVICE_NAME: str = "auth-service"

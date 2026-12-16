@@ -96,11 +96,20 @@ class FactureRepository:
         search: str | None = None,
         limit: int | None = None,
         offset: int = 0,
+        tri: str = "recent",
     ) -> Sequence[Facture]:
-        """Factures filtrées, les plus récentes d'abord ; ``limit`` None = toutes (exports)."""
-        query = self._filtered(
-            select(Facture), cabinet_id, client_id, statut, start_date, end_date, search
-        ).order_by(desc(Facture.created_at), desc(Facture.id))
+        """Factures filtrées ; ``limit`` None = toutes (exports).
+
+        ``tri`` : "recent" (les plus récentes d'abord) ou "risque" (les plus risquées
+        d'abord, les pièces pas encore évaluées en dernier).
+        """
+        query = self._filtered(select(Facture), cabinet_id, client_id, statut, start_date, end_date, search)
+        if tri == "risque":
+            query = query.order_by(
+                Facture.risque_score.desc().nulls_last(), desc(Facture.created_at), desc(Facture.id)
+            )
+        else:
+            query = query.order_by(desc(Facture.created_at), desc(Facture.id))
         if limit is not None:
             query = query.limit(limit).offset(offset)
         result = await self.session.execute(query)

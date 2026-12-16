@@ -77,6 +77,9 @@ class InvoiceExtracted(BaseModel):
     confidence_score: float = 0.0
     # "llm" (Ollama) ou "heuristique" (repli regex quand le LLM ne répond pas)
     methode: str = "llm"
+    # Texte lu par l'OCR et sa confiance : affichés au comptable lors de la validation
+    raw_text: str = ""
+    ocr_confidence: float | None = None
     extracted_at: datetime
 
 

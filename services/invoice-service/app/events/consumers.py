@@ -9,6 +9,7 @@ from app.models.audit_log import AuditLog
 from app.models.extraction import Extraction
 from app.models.facture import StatutFacture
 from app.repositories.facture_repository import FactureRepository
+from app.services.risk import evaluer_et_enregistrer
 from pydantic import ValidationError
 from shared.events import (
     QUEUE_CLIENT_ASSIGNED,
@@ -84,16 +85,19 @@ async def _apply_extraction(session: AsyncSession, event: InvoiceExtracted) -> N
 
     doublon = await repo.find_duplicate(facture)
     facture.doublon_de = doublon.id if doublon else None
+    # Score de risque : la file de validation est triée par risque décroissant
+    await evaluer_et_enregistrer(session, facture, confiance=event.confidence_score, methode=event.methode)
     await repo.update(facture)
 
-    # Historique de l'extraction (score de confiance affiché côté web)
+    # Historique de l'extraction (score de confiance et texte lu affichés côté web)
     await repo.add_extraction(
         Extraction(
             cabinet_id=facture.cabinet_id,
             facture_id=facture.id,
-            raw_text="",
+            raw_text=event.raw_text or "",
             confidence_score=event.confidence_score,
-            donnees_extraites=event.model_dump(mode="json"),
+            # Le texte OCR est déjà dans raw_text : on ne le duplique pas dans le JSON
+            donnees_extraites=event.model_dump(mode="json", exclude={"raw_text"}),
         )
     )
 

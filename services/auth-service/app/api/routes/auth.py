@@ -12,14 +12,16 @@ from app.schemas.auth import (
     CreateInvitationRequest,
     InvitationResponse,
     LoginRequest,
+    ForgotPasswordRequest,
     LogoutRequest,
     MessageResponse,
     RefreshTokenRequest,
+    ResetPasswordRequest,
     TokenResponse,
 )
 from app.schemas.user import UserRead
 from app.services.auth_service import AuthService
-from app.core.login_throttle import login_throttle
+from app.core.login_throttle import login_throttle, reset_throttle
 from app.core import refresh_cookie
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from shared.security import Role, require_role
@@ -95,6 +97,44 @@ async def activate(
 ) -> TokenResponse:
     """Active le compte d'un client invité avec son token d'invitation et définit son mot de passe."""
     return refresh_cookie.deliver(request, response, await auth_service.activate_account(data))
+
+
+@router.post(
+    "/password/forgot",
+    response_model=MessageResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+    summary="Mot de passe oublié : envoie un lien de réinitialisation par e-mail",
+)
+async def forgot_password(
+    data: ForgotPasswordRequest,
+    request: Request,
+    auth_service: Annotated[AuthService, Depends(get_auth_service)],
+) -> MessageResponse:
+    """Réponse identique que l'adresse corresponde ou non à un compte (pas d'énumération)."""
+    email = data.email.strip().lower()
+    ip = request.headers.get("x-real-ip") or (request.client.host if request.client else None)
+    reset_throttle.check(email, ip)
+    reset_throttle.record_failure(email, ip)  # chaque demande compte
+    await auth_service.request_password_reset(data)
+    return MessageResponse(
+        message="Si un compte actif correspond à cette adresse, un e-mail de réinitialisation vient d'être envoyé."
+    )
+
+
+@router.post(
+    "/password/reset",
+    response_model=MessageResponse,
+    summary="Choisir un nouveau mot de passe à partir du lien reçu par e-mail",
+)
+async def reset_password(
+    data: ResetPasswordRequest,
+    response: Response,
+    auth_service: Annotated[AuthService, Depends(get_auth_service)],
+) -> MessageResponse:
+    await auth_service.reset_password(data)
+    # Toutes les sessions sont fermées : on efface aussi le cookie de ce navigateur
+    refresh_cookie.clear(response)
+    return MessageResponse(message="Mot de passe modifié. Vous pouvez vous connecter.")
 
 
 @router.post(

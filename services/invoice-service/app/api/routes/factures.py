@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import date
-from typing import Annotated, Sequence
+from typing import Annotated, Literal, Sequence
 
 from app.api.deps import CurrentUser, get_facture_service, get_storage_service
 from app.models.facture import StatutFacture
@@ -89,6 +89,9 @@ async def list_factures(
     search: str | None = Query(None, description="Recherche par nom fournisseur"),
     limit: int = Query(50, ge=1, le=200, description="Taille de la page"),
     offset: int = Query(0, ge=0, description="Nombre de factures à sauter"),
+    tri: Literal["recent", "risque"] = Query(
+        "recent", description="Ordre : 'recent' (plus récentes) ou 'risque' (plus risquées d'abord)"
+    ),
 ) -> Sequence[FactureListItem]:
     cabinet_id = uuid.UUID(current_user.cabinet_id)
 
@@ -107,6 +110,7 @@ async def list_factures(
         search=search,
         limit=limit,
         offset=offset,
+        tri=tri,
     )
     # Nombre total de factures (toutes pages) pour la pagination côté front
     response.headers["X-Total-Count"] = str(total)

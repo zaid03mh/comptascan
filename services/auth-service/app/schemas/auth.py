@@ -64,3 +64,12 @@ class LogoutRequest(BaseModel):
 class MessageResponse(BaseModel):
     message: str
 
+
+class ForgotPasswordRequest(BaseModel):
+    email: EmailStr
+
+
+class ResetPasswordRequest(BaseModel):
+    token: str = Field(min_length=10)
+    password: str = Field(min_length=8)
+

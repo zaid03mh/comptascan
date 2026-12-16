@@ -30,6 +30,15 @@ docker info >/dev/null 2>&1 || DOCKER="sudo docker"
 echo "== Configuration Traefik pour $DOMAIN"
 sed "s/__DOMAIN__/$DOMAIN/g" infra/traefik/traefik.prod.yml.template > infra/traefik/traefik.prod.yml
 
+# Liens des e-mails (invitation, mot de passe oublié) : pointent vers le domaine public
+grep -qE '^APP_URL=.+' .env || { sed -i '/^APP_URL=/d' .env; echo "APP_URL=https://$DOMAIN" >> .env; }
+
+# Sauvegarde de la base AVANT les migrations de la nouvelle version (si elle tourne déjà)
+if $DOCKER ps --format '{{.Names}}' | grep -q postgres; then
+  echo "== Sauvegarde avant mise à jour"
+  bash infra/deploy/backup.sh
+fi
+
 echo "== Construction et démarrage"
 cd infra
 $DOCKER compose --env-file ../.env -f docker-compose.yml -f docker-compose.prod.yml up -d --build --remove-orphans
@@ -44,4 +53,13 @@ CRON_HEALTH="*/5 * * * * $APP_DIR/infra/deploy/healthcheck.sh >> $HOME/comptasca
 ( { crontab -l 2>/dev/null || true; } | { grep -v -e 'infra/deploy/backup.sh' -e 'infra/deploy/healthcheck.sh' || true; }
   echo "$CRON_BACKUP"; echo "$CRON_HEALTH" ) | crontab -
 
-echo "Déployé : https://$DOMAIN"
+echo "== Score de risque des factures en attente (après migrations)"
+for _ in $(seq 1 12); do
+  if (cd infra && $DOCKER compose --env-file ../.env -f docker-compose.yml -f docker-compose.prod.yml \
+        exec -T invoice-service python -m app.cli recalculer-risques); then
+    break
+  fi
+  sleep 10   # le conteneur applique encore ses migrations
+done
+
+echo "Déployé : https://$DOMAIN (version $(cat REVISION 2>/dev/null || echo inconnue))"

@@ -17,6 +17,8 @@ export interface FactureFilters {
   search?: string;
   limit?: number;
   offset?: number;
+  /** 'recent' (défaut côté API) ou 'risque' : les pièces les plus risquées d'abord */
+  tri?: 'recent' | 'risque';
 }
 
 /** Compteurs calculés côté serveur (indépendants de la pagination) */

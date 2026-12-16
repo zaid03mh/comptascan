@@ -19,6 +19,7 @@ from app.schemas.facture import (
 from app.core.config import settings
 from app.services.cabinet_client import fetch_client_statut
 from app.services.export_service import ExportService
+from app.services.risk import evaluer_et_enregistrer
 from app.services.storage_service import StorageService
 from app.services.upload_validation import read_validated_upload
 from fastapi import HTTPException, UploadFile, status
@@ -178,10 +179,13 @@ class FactureService:
         search: str | None = None,
         limit: int | None = None,
         offset: int = 0,
+        tri: str = "recent",
     ) -> tuple[Sequence[Facture], int]:
         """Une page de factures et le nombre total correspondant aux filtres."""
         filters = dict(client_id=client_id, statut=statut, start_date=start_date, end_date=end_date, search=search)
-        factures = await self.facture_repo.list_factures(cabinet_id=cabinet_id, limit=limit, offset=offset, **filters)
+        factures = await self.facture_repo.list_factures(
+            cabinet_id=cabinet_id, limit=limit, offset=offset, tri=tri, **filters
+        )
         total = await self.facture_repo.count_factures(cabinet_id, **filters)
         return factures, total
 
@@ -215,6 +219,8 @@ class FactureService:
 
         doublon = await self.facture_repo.find_duplicate(facture)
         facture.doublon_de = doublon.id if doublon else None
+        # Les montants ont pu changer : le risque est recalculé (confiance de la dernière extraction)
+        await evaluer_et_enregistrer(self.facture_repo.session, facture)
 
         if data.lignes is not None:
             await self.facture_repo.replace_lignes(

@@ -14,6 +14,17 @@ export const routes: Routes = [
     loadComponent: () => import('./features/auth/activation.component').then(m => m.ActivationComponent)
   },
   {
+    path: 'auth/mot-de-passe-oublie',
+    data: { mode: 'forgot' },
+    loadComponent: () => import('./features/auth/password-reset.component').then(m => m.PasswordResetComponent)
+  },
+  {
+    // Lien envoyé par e-mail par auth-service (APP_URL/auth/reinitialiser?token=…)
+    path: 'auth/reinitialiser',
+    data: { mode: 'reset' },
+    loadComponent: () => import('./features/auth/password-reset.component').then(m => m.PasswordResetComponent)
+  },
+  {
     path: 'client',
     canActivate: [authGuard, roleGuard([Role.CLIENT])],
     loadComponent: () => import('./features/client-portal/client-portal.component').then(m => m.ClientPortalComponent)

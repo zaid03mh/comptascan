@@ -202,8 +202,8 @@ services:
       context: ..
       dockerfile: services/ocr-service/Dockerfile
       args:
-        # true : installe PaddleOCR (meilleure précision, image bien plus lourde)
-        INSTALL_PADDLEOCR: ${INSTALL_PADDLEOCR:-false}
+        # PaddleOCR par défaut ; false : image légère avec Tesseract seul
+        INSTALL_PADDLEOCR: ${INSTALL_PADDLEOCR:-true}
     restart: unless-stopped
     env_file: ../.env
     environment:
